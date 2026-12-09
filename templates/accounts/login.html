@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+
+{% block title %}Giriş Yap - Site Yönetim Sistemi{% endblock %}
+
+{% block auth_content %}
+<div class="login-page d-flex align-items-center py-4 py-md-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+                <div class="text-center text-white mb-4">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-4 bg-white bg-opacity-10 p-3 mb-3">
+                        <i class="bi bi-buildings fs-1 text-white"></i>
+                    </div>
+                    <h1 class="h3 fw-bold mb-1">Site Yönetim Sistemi</h1>
+                    <p class="text-white-50 mb-0 small">Yönetici, Site Sakini ve Personel Ortak Giriş Ekranı</p>
+                </div>
+
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                <div class="card login-card mb-4">
+                    <div class="card-body p-4 p-md-4">
+                        <h2 class="h5 fw-bold mb-3 text-slate">Hesabınıza Giriş Yapın</h2>
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger small" role="alert">
+                                {% for err in form.non_field_errors %}
+                                    <div>{{ err }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
+                        <form method="post" novalidate>
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label for="{{ form.username.id_for_label }}" class="form-label fw-medium">
+                                    {{ form.username.label }}
+                                </label>
+                                {{ form.username }}
+                                {% if form.username.errors %}
+                                    <div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="{{ form.password.id_for_label }}" class="form-label fw-medium">
+                                    {{ form.password.label }}
+                                </label>
+                                {{ form.password }}
+                                {% if form.password.errors %}
+                                    <div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+
+                            <button type="submit" class="btn btn-slate btn-lg w-100">
+                                <i class="bi bi-box-arrow-in-right"></i> Giriş Yap
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Demo Kullanıcı Bilgi Kutusu -->
+                <div class="demo-box p-3 shadow-sm">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fw-bold small text-slate">
+                            <i class="bi bi-info-circle-fill text-primary me-1"></i>
+                            Demo Test Hesapları
+                        </span>
+                        <span class="badge badge-status badge-slate-soft">Şifre: <code>Site2026!</code></span>
+                    </div>
+                    <p class="text-muted small mb-2">
+                        Hızlı test için aşağıdaki butonlara dokunarak bilgileri doldurabilirsiniz:
+                    </p>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-dark btn-sm w-100 text-start" data-demo-user="yonetici" data-demo-pass="Site2026!">
+                                <div class="fw-semibold">yonetici</div>
+                                <small class="text-muted">Site Yöneticisi</small>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-dark btn-sm w-100 text-start" data-demo-user="sakin1" data-demo-pass="Site2026!">
+                                <div class="fw-semibold">sakin1</div>
+                                <small class="text-muted">Site Sakini (A-1)</small>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-dark btn-sm w-100 text-start" data-demo-user="gorevli" data-demo-pass="Site2026!">
+                                <div class="fw-semibold">gorevli</div>
+                                <small class="text-muted">Apartman Görevlisi</small>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="btn btn-outline-dark btn-sm w-100 text-start" data-demo-user="guvenlik" data-demo-pass="Site2026!">
+                                <div class="fw-semibold">guvenlik</div>
+                                <small class="text-muted">Güvenlik Personeli</small>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

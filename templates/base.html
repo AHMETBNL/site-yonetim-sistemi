@@ -1,0 +1,265 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Site Yönetim Sistemi{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/style.css' %}" rel="stylesheet">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="{% if user.is_authenticated %}has-sidebar{% endif %}">
+
+{% if user.is_authenticated %}
+    {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
+
+    <!-- Masaüstü Sabit Sol Yan Menü -->
+    <aside class="desktop-sidebar d-none d-lg-flex">
+        <div class="sidebar-brand">
+            <div class="d-flex align-items-center gap-2">
+                <div class="rounded-3 bg-white bg-opacity-10 p-2 d-flex align-items-center justify-content-center">
+                    <i class="bi bi-buildings fs-4 text-white"></i>
+                </div>
+                <div>
+                    <div class="fw-bold lh-sm">Site Yönetim</div>
+                    <small class="text-white-50">
+                        {% if user.role == 'yonetici' %}Yönetici Paneli
+                        {% elif user.role == 'sakin' %}Site Sakini Paneli
+                        {% elif user.role == 'gorevli' %}Görevli Paneli
+                        {% else %}Güvenlik Paneli{% endif %}
+                    </small>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            {% if user.role == 'yonetici' %}
+                <a href="{% url 'yonetici:dashboard' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'dashboard' %}active{% endif %}">
+                    <i class="bi bi-speedometer2"></i><span>Genel Bakış</span>
+                </a>
+                <a href="{% url 'yonetici:kullanici_daire_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'kullanici_daire_list' %}active{% endif %}">
+                    <i class="bi bi-people"></i><span>Kullanıcı &amp; Daireler</span>
+                </a>
+                <a href="{% url 'yonetici:aidat_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'aidat_list' %}active{% endif %}">
+                    <i class="bi bi-wallet2"></i><span>Aidat Yönetimi</span>
+                </a>
+                <a href="{% url 'yonetici:ariza_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'ariza_list' %}active{% endif %}">
+                    <i class="bi bi-tools"></i><span>Ortak Alan Arızaları</span>
+                </a>
+                <a href="{% url 'yonetici:duyuru_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name in 'duyuru_list,duyuru_duzenle' %}active{% endif %}">
+                    <i class="bi bi-megaphone"></i><span>Duyurular</span>
+                </a>
+                <a href="{% url 'yonetici:guvenlik_kayitlari' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'guvenlik_kayitlari' %}active{% endif %}">
+                    <i class="bi bi-shield-check"></i><span>Güvenlik Kayıtları</span>
+                </a>
+            {% elif user.role == 'sakin' %}
+                <a href="{% url 'sakin:dashboard' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'dashboard' %}active{% endif %}">
+                    <i class="bi bi-house-door"></i><span>Özet Ana Sayfa</span>
+                </a>
+                <a href="{% url 'sakin:aidatlarim' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'aidatlarim' %}active{% endif %}">
+                    <i class="bi bi-receipt"></i><span>Aidatlarım</span>
+                </a>
+                <a href="{% url 'sakin:arizalar' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'arizalar' %}active{% endif %}">
+                    <i class="bi bi-wrench-adjustable"></i><span>Ortak Alan Arızası</span>
+                </a>
+                <a href="{% url 'sakin:duyurular' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'duyurular' %}active{% endif %}">
+                    <i class="bi bi-megaphone"></i><span>Duyurular</span>
+                </a>
+            {% else %}
+                <a href="{% url 'personel:panel' %}" class="sidebar-link active">
+                    {% if user.role == 'gorevli' %}
+                        <i class="bi bi-tools"></i><span>Atanan Arızalarım</span>
+                    {% else %}
+                        <i class="bi bi-shield-lock"></i><span>Güvenlik Giriş/Çıkış</span>
+                    {% endif %}
+                </a>
+            {% endif %}
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="text-truncate pe-2">
+                    <div class="fw-semibold small text-white text-truncate">{{ user.ad_soyad }}</div>
+                    <small class="text-white-50">{{ user.get_role_display }}</small>
+                </div>
+            </div>
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-light btn-sm w-100 btn-touch">
+                    <i class="bi bi-box-arrow-right"></i> Güvenli Çıkış
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <!-- Mobil Üst Bar -->
+    <header class="mobile-topbar d-lg-none">
+        <div class="container-fluid px-3 py-2 d-flex align-items-center justify-content-between">
+            <a href="{{ user.get_panel_url }}" class="text-white text-decoration-none d-flex align-items-center gap-2">
+                <i class="bi bi-buildings fs-5"></i>
+                <div>
+                    <div class="fw-bold small lh-1">Site Yönetim</div>
+                    <span class="badge bg-white bg-opacity-25 fw-normal" style="font-size: 0.68rem;">
+                        {{ user.get_role_display }}
+                    </span>
+                </div>
+            </a>
+            <button class="mobile-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebarMenu" aria-label="Menüyü Aç">
+                <i class="bi bi-list fs-4"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Mobil Offcanvas Hamburger Menü -->
+    <div class="offcanvas offcanvas-start bg-slate text-white d-lg-none" tabindex="-1" id="mobileSidebarMenu">
+        <div class="offcanvas-header border-bottom border-secondary">
+            <div>
+                <h5 class="offcanvas-title fw-bold mb-0">{{ user.ad_soyad }}</h5>
+                <small class="text-white-50">{{ user.get_role_display }}</small>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Kapat"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column justify-content-between">
+            <div>
+                {% if user.role == 'yonetici' %}
+                    <a href="{% url 'yonetici:dashboard' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'dashboard' %}active{% endif %}">
+                        <i class="bi bi-speedometer2"></i><span>Genel Bakış</span>
+                    </a>
+                    <a href="{% url 'yonetici:kullanici_daire_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'kullanici_daire_list' %}active{% endif %}">
+                        <i class="bi bi-people"></i><span>Kullanıcı &amp; Daireler</span>
+                    </a>
+                    <a href="{% url 'yonetici:aidat_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'aidat_list' %}active{% endif %}">
+                        <i class="bi bi-wallet2"></i><span>Aidat Yönetimi</span>
+                    </a>
+                    <a href="{% url 'yonetici:ariza_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'ariza_list' %}active{% endif %}">
+                        <i class="bi bi-tools"></i><span>Ortak Alan Arızaları</span>
+                    </a>
+                    <a href="{% url 'yonetici:duyuru_list' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name in 'duyuru_list,duyuru_duzenle' %}active{% endif %}">
+                        <i class="bi bi-megaphone"></i><span>Duyurular</span>
+                    </a>
+                    <a href="{% url 'yonetici:guvenlik_kayitlari' %}" class="sidebar-link {% if app_name == 'yonetici' and url_name == 'guvenlik_kayitlari' %}active{% endif %}">
+                        <i class="bi bi-shield-check"></i><span>Güvenlik Kayıtları</span>
+                    </a>
+                {% elif user.role == 'sakin' %}
+                    <a href="{% url 'sakin:dashboard' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'dashboard' %}active{% endif %}">
+                        <i class="bi bi-house-door"></i><span>Özet Ana Sayfa</span>
+                    </a>
+                    <a href="{% url 'sakin:aidatlarim' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'aidatlarim' %}active{% endif %}">
+                        <i class="bi bi-receipt"></i><span>Aidatlarım</span>
+                    </a>
+                    <a href="{% url 'sakin:arizalar' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'arizalar' %}active{% endif %}">
+                        <i class="bi bi-wrench-adjustable"></i><span>Ortak Alan Arızası</span>
+                    </a>
+                    <a href="{% url 'sakin:duyurular' %}" class="sidebar-link {% if app_name == 'sakin' and url_name == 'duyurular' %}active{% endif %}">
+                        <i class="bi bi-megaphone"></i><span>Duyurular</span>
+                    </a>
+                {% else %}
+                    <a href="{% url 'personel:panel' %}" class="sidebar-link active">
+                        {% if user.role == 'gorevli' %}
+                            <i class="bi bi-tools"></i><span>Atanan Arızalarım</span>
+                        {% else %}
+                            <i class="bi bi-shield-lock"></i><span>Güvenlik Giriş/Çıkış</span>
+                        {% endif %}
+                    </a>
+                {% endif %}
+            </div>
+            <form method="post" action="{% url 'logout' %}" class="pt-3 border-top border-secondary">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger w-100 btn-touch">
+                    <i class="bi bi-box-arrow-right"></i> Güvenli Çıkış Yap
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Ana İçerik -->
+    <div class="main-content-wrapper with-sidebar">
+        <div class="container-fluid px-3 px-lg-4 py-3 py-lg-4">
+            <!-- Sayfa Başlığı -->
+            <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3 mb-lg-4">
+                <div>
+                    <h1 class="h4 fw-bold mb-1">{% block page_title %}Panel{% endblock %}</h1>
+                    <p class="text-muted small mb-0">{% block page_subtitle %}{% endblock %}</p>
+                </div>
+                <div class="d-none d-lg-flex align-items-center gap-2">
+                    <span class="badge badge-status badge-slate-soft">
+                        <i class="bi bi-person-circle"></i> {{ user.ad_soyad }}
+                    </span>
+                </div>
+            </div>
+
+            {% if messages %}
+                <div class="mb-3">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+
+    <!-- Mobil Sabit Alt Navigasyon Barı -->
+    <nav class="bottom-nav d-lg-none" aria-label="Alt Navigasyon">
+        {% if user.role == 'yonetici' %}
+            <a href="{% url 'yonetici:dashboard' %}" class="bottom-nav-item {% if app_name == 'yonetici' and url_name == 'dashboard' %}active{% endif %}">
+                <i class="bi bi-speedometer2"></i><span>Özet</span>
+            </a>
+            <a href="{% url 'yonetici:aidat_list' %}" class="bottom-nav-item {% if app_name == 'yonetici' and url_name == 'aidat_list' %}active{% endif %}">
+                <i class="bi bi-wallet2"></i><span>Aidat</span>
+            </a>
+            <a href="{% url 'yonetici:ariza_list' %}" class="bottom-nav-item {% if app_name == 'yonetici' and url_name == 'ariza_list' %}active{% endif %}">
+                <i class="bi bi-tools"></i><span>Arıza</span>
+            </a>
+            <a href="{% url 'yonetici:duyuru_list' %}" class="bottom-nav-item {% if app_name == 'yonetici' and url_name in 'duyuru_list,duyuru_duzenle' %}active{% endif %}">
+                <i class="bi bi-megaphone"></i><span>Duyuru</span>
+            </a>
+            <a href="{% url 'yonetici:guvenlik_kayitlari' %}" class="bottom-nav-item {% if app_name == 'yonetici' and url_name == 'guvenlik_kayitlari' %}active{% endif %}">
+                <i class="bi bi-shield-check"></i><span>Güvenlik</span>
+            </a>
+        {% elif user.role == 'sakin' %}
+            <a href="{% url 'sakin:dashboard' %}" class="bottom-nav-item {% if app_name == 'sakin' and url_name == 'dashboard' %}active{% endif %}">
+                <i class="bi bi-house-door"></i><span>Özet</span>
+            </a>
+            <a href="{% url 'sakin:aidatlarim' %}" class="bottom-nav-item {% if app_name == 'sakin' and url_name == 'aidatlarim' %}active{% endif %}">
+                <i class="bi bi-receipt"></i><span>Aidatlarım</span>
+            </a>
+            <a href="{% url 'sakin:arizalar' %}" class="bottom-nav-item {% if app_name == 'sakin' and url_name == 'arizalar' %}active{% endif %}">
+                <i class="bi bi-wrench-adjustable"></i><span>Arıza Bildir</span>
+            </a>
+            <a href="{% url 'sakin:duyurular' %}" class="bottom-nav-item {% if app_name == 'sakin' and url_name == 'duyurular' %}active{% endif %}">
+                <i class="bi bi-megaphone"></i><span>Duyurular</span>
+            </a>
+        {% else %}
+            <a href="{% url 'personel:panel' %}" class="bottom-nav-item active">
+                {% if user.role == 'gorevli' %}
+                    <i class="bi bi-tools"></i><span>Arızalarım</span>
+                {% else %}
+                    <i class="bi bi-shield-lock"></i><span>Giriş / Çıkış</span>
+                {% endif %}
+            </a>
+            <button type="button" class="bottom-nav-item border-0 bg-transparent" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebarMenu">
+                <i class="bi bi-person-circle"></i><span>Hesap</span>
+            </button>
+        {% endif %}
+    </nav>
+
+    {% endwith %}
+{% else %}
+    {% block auth_content %}{% endblock %}
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/app.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

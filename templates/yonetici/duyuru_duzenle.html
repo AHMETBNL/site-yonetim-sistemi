@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+
+{% block title %}Duyuru Düzenle - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Duyuru Düzenle{% endblock %}
+{% block page_subtitle %}"{{ duyuru.baslik }}" duyurusunu güncelleyin.{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-7">
+        <div class="app-card p-3 p-lg-4">
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ form.baslik.id_for_label }}" class="form-label small fw-semibold">Başlık</label>
+                    {{ form.baslik }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.onem_derecesi.id_for_label }}" class="form-label small fw-semibold">Önem Derecesi</label>
+                    {{ form.onem_derecesi }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.yayin_tarihi.id_for_label }}" class="form-label small fw-semibold">Yayın Tarihi</label>
+                    {{ form.yayin_tarihi }}
+                </div>
+                <div class="mb-4">
+                    <label for="{{ form.icerik.id_for_label }}" class="form-label small fw-semibold">İçerik</label>
+                    {{ form.icerik }}
+                </div>
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <button type="submit" class="btn btn-emerald flex-fill">
+                        <i class="bi bi-check-lg"></i> Değişiklikleri Kaydet
+                    </button>
+                    <a href="{% url 'yonetici:duyuru_list' %}" class="btn btn-outline-secondary btn-touch flex-fill">
+                        İptal / Geri Dön
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

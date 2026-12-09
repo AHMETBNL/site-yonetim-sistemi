@@ -1,0 +1,211 @@
+{% extends 'base.html' %}
+
+{% block title %}Aidat Yönetimi - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Aidat Yönetimi{% endblock %}
+{% block page_subtitle %}Tüm dairelere toplu veya tekil aidat tanımlayın, ödemeleri tek tıkla güncelleyin.{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <!-- Toplu Aidat Oluştur -->
+    <div class="col-12 col-lg-6">
+        <div class="app-card p-3 p-lg-4 h-100">
+            <h2 class="h6 fw-bold mb-3">
+                <i class="bi bi-layers me-1 text-slate"></i> Tüm Dairelere Toplu Aidat Oluştur
+            </h2>
+            <form method="post" action="{% url 'yonetici:aidat_toplu_olustur' %}">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-12 col-sm-6">
+                        <label for="{{ toplu_form.donem.id_for_label }}" class="form-label small fw-semibold">Dönem</label>
+                        {{ toplu_form.donem }}
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label for="{{ toplu_form.tutar.id_for_label }}" class="form-label small fw-semibold">Tutar (₺)</label>
+                        {{ toplu_form.tutar }}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-slate w-100">
+                            <i class="bi bi-check-all"></i> Tüm Dairelere Aidat Tanımla
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tek Daireye Aidat Ekle -->
+    <div class="col-12 col-lg-6">
+        <div class="app-card p-3 p-lg-4 h-100">
+            <h2 class="h6 fw-bold mb-3">
+                <i class="bi bi-plus-square me-1 text-slate"></i> Tek Daireye Aidat Ekle
+            </h2>
+            <form method="post" action="{% url 'yonetici:aidat_tekli_ekle' %}">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-12 col-sm-4">
+                        <label for="{{ tekli_form.daire.id_for_label }}" class="form-label small fw-semibold">Daire</label>
+                        {{ tekli_form.daire }}
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label for="{{ tekli_form.donem.id_for_label }}" class="form-label small fw-semibold">Dönem</label>
+                        {{ tekli_form.donem }}
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label for="{{ tekli_form.tutar.id_for_label }}" class="form-label small fw-semibold">Tutar (₺)</label>
+                        {{ tekli_form.tutar }}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-emerald w-100">
+                            <i class="bi bi-plus-circle"></i> Tekil Aidat Ekle
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Filtreleme -->
+<div class="app-card p-3 p-lg-4 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">Daireye Göre</label>
+            <select name="daire" class="form-select">
+                <option value="">Tüm Daireler</option>
+                {% for d in daireler %}
+                    <option value="{{ d.pk }}" {% if daire_filtre == d.pk|stringformat:"s" %}selected{% endif %}>{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">Döneme Göre</label>
+            <select name="donem" class="form-select">
+                <option value="">Tüm Dönemler</option>
+                {% for dnm in donemler %}
+                    <option value="{{ dnm }}" {% if donem_filtre == dnm %}selected{% endif %}>{{ dnm }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">Ödeme Durumu</label>
+            <select name="durum" class="form-select">
+                <option value="">Tümü</option>
+                <option value="odendi" {% if durum_filtre == 'odendi' %}selected{% endif %}>Ödendi</option>
+                <option value="odenmedi" {% if durum_filtre == 'odenmedi' %}selected{% endif %}>Ödenmedi</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-slate w-100">Filtrele</button>
+            {% if daire_filtre or donem_filtre or durum_filtre %}
+                <a href="{% url 'yonetici:aidat_list' %}" class="btn btn-outline-secondary btn-touch" title="Sıfırla">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </form>
+
+    <div class="d-flex flex-wrap gap-3 mt-3 pt-3 border-top small">
+        <span>Listelenen Toplam: <strong>{{ toplam_tutar|floatformat:2 }} ₺</strong></span>
+        <span>Ödenmemiş Toplam: <strong class="text-danger">{{ odenmemis_tutar|floatformat:2 }} ₺</strong></span>
+    </div>
+</div>
+
+<!-- Aidat Listesi -->
+<div class="app-card p-3 p-lg-4">
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Daire</th>
+                    <th>Site Sakini</th>
+                    <th>Dönem</th>
+                    <th>Tutar</th>
+                    <th>Durum</th>
+                    <th>Ödeme Tarihi</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for aidat in aidatlar %}
+                    <tr>
+                        <td class="fw-semibold">{{ aidat.daire }}</td>
+                        <td>{{ aidat.daire.sakin.ad_soyad|default:"Boş Daire" }}</td>
+                        <td>{{ aidat.donem }}</td>
+                        <td class="fw-bold">{{ aidat.tutar|floatformat:2 }} ₺</td>
+                        <td>
+                            {% if aidat.odendi_mi %}
+                                <span class="badge-status badge-odendi"><i class="bi bi-check-circle-fill"></i> Ödendi</span>
+                            {% else %}
+                                <span class="badge-status badge-odenmedi"><i class="bi bi-exclamation-circle-fill"></i> Ödenmedi</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">
+                            {% if aidat.odeme_tarihi %}
+                                {{ aidat.odeme_tarihi|date:"d.m.Y H:i" }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <form method="post" action="{% url 'yonetici:aidat_durum_degistir' aidat.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                                {% if aidat.odendi_mi %}
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Ödenmedi Yap</button>
+                                {% else %}
+                                    <button type="submit" class="btn btn-emerald btn-sm" style="min-height: 34px;">Ödedi İşaretle</button>
+                                {% endif %}
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Filtreye uygun aidat kaydı bulunamadı.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for aidat in aidatlar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold">{{ aidat.daire }}</div>
+                        <small class="text-muted">{{ aidat.daire.sakin.ad_soyad|default:"Boş Daire" }} &bull; {{ aidat.donem }}</small>
+                    </div>
+                    {% if aidat.odendi_mi %}
+                        <span class="badge-status badge-odendi">Ödendi</span>
+                    {% else %}
+                        <span class="badge-status badge-odenmedi">Ödenmedi</span>
+                    {% endif %}
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="fs-5 fw-bold text-slate">{{ aidat.tutar|floatformat:2 }} ₺</span>
+                    {% if aidat.odeme_tarihi %}
+                        <small class="text-muted">{{ aidat.odeme_tarihi|date:"d.m.Y" }}</small>
+                    {% endif %}
+                </div>
+                <form method="post" action="{% url 'yonetici:aidat_durum_degistir' aidat.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                    {% if aidat.odendi_mi %}
+                        <button type="submit" class="btn btn-outline-danger btn-touch w-100">
+                            <i class="bi bi-arrow-counterclockwise"></i> Ödenmedi Olarak İşaretle
+                        </button>
+                    {% else %}
+                        <button type="submit" class="btn btn-emerald w-100">
+                            <i class="bi bi-check2-circle"></i> Ödedi Olarak İşaretle
+                        </button>
+                    {% endif %}
+                </form>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Filtreye uygun aidat kaydı bulunamadı.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

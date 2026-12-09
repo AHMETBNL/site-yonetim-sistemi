@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+
+{% block title %}Apartman Görevlisi Paneli - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Atanan Ortak Alan Arızaları{% endblock %}
+{% block page_subtitle %}Size atanan ortak alan arızalarını buradan işleme alabilir ve çözüm notu ile kapatabilirsiniz.{% endblock %}
+
+{% block content %}
+<!-- Özet Durum Sekmeleri -->
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="{% url 'personel:panel' %}" class="btn {% if not durum_filtre %}btn-slate{% else %}btn-outline-dark btn-touch{% endif %}">
+        Tümü ({{ yeni_sayisi|add:islemde_sayisi|add:cozuldu_sayisi }})
+    </a>
+    <a href="?durum=yeni" class="btn {% if durum_filtre == 'yeni' %}btn-danger btn-touch{% else %}btn-outline-danger btn-touch{% endif %}">
+        Yeni ({{ yeni_sayisi }})
+    </a>
+    <a href="?durum=islemde" class="btn {% if durum_filtre == 'islemde' %}btn-amber{% else %}btn-outline-warning btn-touch text-dark{% endif %}">
+        İşlemde ({{ islemde_sayisi }})
+    </a>
+    <a href="?durum=cozuldu" class="btn {% if durum_filtre == 'cozuldu' %}btn-emerald{% else %}btn-outline-success btn-touch{% endif %}">
+        Çözüldü ({{ cozuldu_sayisi }})
+    </a>
+</div>
+
+<!-- Kart Listesi -->
+<div class="row g-3">
+    {% for ariza in arizalar %}
+        <div class="col-12 col-lg-6">
+            <div class="app-card p-3 p-lg-4 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <h2 class="h6 fw-bold mb-1">{{ ariza.get_kategori_display }}</h2>
+                            <div class="small text-muted">
+                                <i class="bi bi-building"></i> {{ ariza.daire }} &bull;
+                                <i class="bi bi-geo-alt"></i> {{ ariza.konum_detay }}
+                            </div>
+                        </div>
+                        {% if ariza.durum == 'yeni' %}
+                            <span class="badge-status badge-yeni">Yeni</span>
+                        {% elif ariza.durum == 'islemde' %}
+                            <span class="badge-status badge-islemde">İşlemde</span>
+                        {% else %}
+                            <span class="badge-status badge-cozuldu">Çözüldü</span>
+                        {% endif %}
+                    </div>
+
+                    <p class="small text-secondary bg-light rounded-3 p-3 mb-2">{{ ariza.aciklama }}</p>
+
+                    <div class="small text-muted mb-3">
+                        <i class="bi bi-clock"></i> Bildirim Tarihi: {{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}
+                    </div>
+                </div>
+
+                <div>
+                    {% if ariza.durum == 'cozuldu' %}
+                        <div class="alert alert-success py-2 px-3 small mb-0">
+                            <strong><i class="bi bi-check-circle-fill"></i> Çözüm Notu:</strong>
+                            {{ ariza.cozum_notu|default:"Not girilmeden çözüldü olarak işaretlendi." }}
+                        </div>
+                    {% else %}
+                        {% if ariza.durum == 'yeni' %}
+                            <form method="post" action="{% url 'personel:ariza_durum_guncelle' ariza.pk %}" class="mb-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="aksiyon" value="islemde">
+                                <button type="submit" class="btn btn-amber w-100">
+                                    <i class="bi bi-play-circle-fill"></i> İşleme Al
+                                </button>
+                            </form>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'personel:ariza_durum_guncelle' ariza.pk %}" class="border-top pt-2 mt-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="aksiyon" value="cozuldu">
+                            <div class="mb-2">
+                                <label for="cozum_notu_{{ ariza.pk }}" class="form-label small fw-semibold mb-1">
+                                    Kısa Çözüm Notu
+                                </label>
+                                <input
+                                    type="text"
+                                    id="cozum_notu_{{ ariza.pk }}"
+                                    name="cozum_notu"
+                                    class="form-control"
+                                    placeholder="Örn: Sensör temizlendi ve test edildi"
+                                >
+                            </div>
+                            <button type="submit" class="btn btn-emerald w-100">
+                                <i class="bi bi-check2-circle"></i> Çözüldü Olarak İşaretle
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="app-card p-4 text-center text-muted">
+                {% if durum_filtre %}
+                    Seçili durumda size atanmış arıza bulunmuyor.
+                {% else %}
+                    Şu anda size atanmış bir ortak alan arızası bulunmuyor.
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

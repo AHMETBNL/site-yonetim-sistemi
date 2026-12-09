@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+
+{% block title %}Duyuru Yönetimi - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Duyuru Yönetimi{% endblock %}
+{% block page_subtitle %}Site sakinleri için yeni duyurular yayınlayın, mevcut duyuruları düzenleyin veya kaldırın.{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Yeni Duyuru Formu -->
+    <div class="col-12 col-lg-5">
+        <div class="app-card p-3 p-lg-4">
+            <h2 class="h6 fw-bold mb-3">
+                <i class="bi bi-megaphone-fill me-1 text-slate"></i> Yeni Duyuru Yayınla
+            </h2>
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ form.baslik.id_for_label }}" class="form-label small fw-semibold">Başlık</label>
+                    {{ form.baslik }}
+                    {% if form.baslik.errors %}<div class="text-danger small mt-1">{{ form.baslik.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.onem_derecesi.id_for_label }}" class="form-label small fw-semibold">Önem Derecesi</label>
+                    {{ form.onem_derecesi }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.yayin_tarihi.id_for_label }}" class="form-label small fw-semibold">Yayın Tarihi</label>
+                    {{ form.yayin_tarihi }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.icerik.id_for_label }}" class="form-label small fw-semibold">İçerik</label>
+                    {{ form.icerik }}
+                    {% if form.icerik.errors %}<div class="text-danger small mt-1">{{ form.icerik.errors.0 }}</div>{% endif %}
+                </div>
+                <button type="submit" class="btn btn-slate w-100">
+                    <i class="bi bi-send"></i> Duyuruyu Yayınla
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Yayınlanan Duyurular -->
+    <div class="col-12 col-lg-7">
+        <div class="app-card p-3 p-lg-4">
+            <h2 class="h6 fw-bold mb-3">Yayınlanan Duyurular ({{ duyurular|length }})</h2>
+
+            {% for duyuru in duyurular %}
+                <div class="mobile-record-card">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <h3 class="h6 fw-bold mb-0">{{ duyuru.baslik }}</h3>
+                        {% if duyuru.onem_derecesi == 'acil' %}
+                            <span class="badge-status badge-acil">Acil</span>
+                        {% elif duyuru.onem_derecesi == 'onemli' %}
+                            <span class="badge-status badge-onemli">Önemli</span>
+                        {% else %}
+                            <span class="badge-status badge-normal-soft">Normal</span>
+                        {% endif %}
+                    </div>
+                    <p class="small text-secondary mb-2">{{ duyuru.icerik|linebreaksbr }}</p>
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-2 border-top">
+                        <small class="text-muted">
+                            {{ duyuru.yayin_tarihi|date:"d.m.Y H:i" }} &bull; {{ duyuru.olusturan.ad_soyad|default:"Yönetim" }}
+                        </small>
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'yonetici:duyuru_duzenle' duyuru.pk %}" class="btn btn-outline-dark btn-sm flex-fill">
+                                <i class="bi bi-pencil"></i> Düzenle
+                            </a>
+                            <form method="post" action="{% url 'yonetici:duyuru_sil' duyuru.pk %}" class="flex-fill" onsubmit="return confirm('Bu duyuruyu silmek istediğinize emin misiniz?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                    <i class="bi bi-trash"></i> Sil
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-muted small mb-0">Henüz yayınlanmış duyuru bulunmuyor.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}Yetkisiz Erişim (403) - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Erişim Reddedildi{% endblock %}
+{% block page_subtitle %}Bu sayfayı görüntüleme yetkiniz bulunmuyor.{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="app-card p-4 text-center">
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 72px; height: 72px; background-color: #FEF2F2; color: #EF4444;">
+                <i class="bi bi-shield-exclamation fs-1"></i>
+            </div>
+            <h2 class="h4 fw-bold mb-2">Yetkisiz Erişim (403)</h2>
+            <p class="text-muted mb-4">
+                Mevcut kullanıcı rolünüz (<strong>{{ user.get_role_display }}</strong>) ile bu alana erişim izniniz bulunmamaktadır.
+            </p>
+            <a href="{% url 'home' %}" class="btn btn-slate w-100 w-sm-auto px-4">
+                <i class="bi bi-arrow-left-circle"></i> Kendi Panelime Dön
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block auth_content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-6">
+            <div class="app-card p-4 text-center">
+                <h2 class="h4 fw-bold mb-2 text-danger">Yetkisiz Erişim (403)</h2>
+                <p class="text-muted mb-4">Bu sayfaya erişim izniniz bulunmamaktadır.</p>
+                <a href="{% url 'login' %}" class="btn btn-slate w-100">Giriş Sayfasına Dön</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

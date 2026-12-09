@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+
+{% block title %}Güvenlik Kayıtları - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Güvenlik Giriş-Çıkış Kayıtları{% endblock %}
+{% block page_subtitle %}Güvenlik personelinin oluşturduğu ziyaretçi ve araç kayıtlarını plaka veya daireye göre izleyin (salt okunur).{% endblock %}
+
+{% block content %}
+<div class="app-card p-3 p-lg-4 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">Plaka, Ad Soyad veya Blok/Daire Ara</label>
+            <input type="text" name="q" value="{{ arama }}" class="form-control" placeholder="Örn: 34 ABC 123 veya A Blok">
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">Daire Filtresi</label>
+            <select name="daire" class="form-select">
+                <option value="">Tüm Daireler</option>
+                {% for d in daireler %}
+                    <option value="{{ d.pk }}" {% if daire_filtre == d.pk|stringformat:"s" %}selected{% endif %}>{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold">İçeride / Çıkış Durumu</label>
+            <select name="durum" class="form-select">
+                <option value="">Tümü</option>
+                <option value="iceride" {% if durum_filtre == 'iceride' %}selected{% endif %}>Şu An İçeride ({{ iceride_sayisi }})</option>
+                <option value="cikis_yapti" {% if durum_filtre == 'cikis_yapti' %}selected{% endif %}>Çıkış Yaptı</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-slate w-100">Ara</button>
+            {% if arama or daire_filtre or durum_filtre %}
+                <a href="{% url 'yonetici:guvenlik_kayitlari' %}" class="btn btn-outline-secondary btn-touch">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<div class="app-card p-3 p-lg-4">
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Ziyaretçi</th>
+                    <th>Tip / Plaka</th>
+                    <th>Gidilen Daire</th>
+                    <th>Neden</th>
+                    <th>Giriş Saati</th>
+                    <th>Çıkış Saati</th>
+                    <th>Kaydeden</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for kayit in kayitlar %}
+                    <tr>
+                        <td class="fw-semibold">{{ kayit.ad_soyad }}</td>
+                        <td>
+                            {% if kayit.giris_tipi == 'arac' %}
+                                <span class="plate-pill">{{ kayit.plaka }}</span>
+                            {% else %}
+                                <span class="badge-status badge-slate-soft">Yaya</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ kayit.daire }}</td>
+                        <td>{{ kayit.get_ziyaret_nedeni_display }}</td>
+                        <td class="small">{{ kayit.giris_saati|date:"d.m.Y H:i" }}</td>
+                        <td>
+                            {% if kayit.cikis_saati %}
+                                <span class="badge-status badge-odendi">{{ kayit.cikis_saati|date:"d.m.Y H:i" }}</span>
+                            {% else %}
+                                <span class="badge-status badge-islemde">İçeride</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">{{ kayit.kaydeden_guvenlik.ad_soyad|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">Arama kriterlerine uygun güvenlik kaydı bulunamadı.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for kayit in kayitlar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold">{{ kayit.ad_soyad }}</div>
+                        <small class="text-muted">{{ kayit.daire }} &bull; {{ kayit.get_ziyaret_nedeni_display }}</small>
+                    </div>
+                    {% if kayit.cikis_saati %}
+                        <span class="badge-status badge-odendi">Çıkış Yaptı</span>
+                    {% else %}
+                        <span class="badge-status badge-islemde">İçeride</span>
+                    {% endif %}
+                </div>
+                <div class="mb-2">
+                    {% if kayit.plaka %}
+                        <span class="plate-pill">{{ kayit.plaka }}</span>
+                    {% else %}
+                        <span class="badge-status badge-slate-soft">Yaya Giriş</span>
+                    {% endif %}
+                </div>
+                <div class="small text-muted">
+                    <div>Giriş: {{ kayit.giris_saati|date:"d.m.Y H:i" }}</div>
+                    <div>Çıkış: {{ kayit.cikis_saati|date:"d.m.Y H:i"|default:"Henüz çıkış yapmadı" }}</div>
+                </div>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Arama kriterlerine uygun güvenlik kaydı bulunamadı.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

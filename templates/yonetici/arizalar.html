@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+
+{% block title %}Ortak Alan Arızaları - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Ortak Alan Arıza Yönetimi{% endblock %}
+{% block page_subtitle %}Sakinlerin bildirdiği ortak alan arızalarını inceleyin ve apartman görevlisine atayın.{% endblock %}
+
+{% block content %}
+<!-- Filtreler -->
+<div class="app-card p-3 p-lg-4 mb-3">
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold">Durum Filtresi</label>
+            <select name="durum" class="form-select">
+                <option value="">Tüm Durumlar</option>
+                {% for kod, etiket in durumlar %}
+                    <option value="{{ kod }}" {% if durum_filtre == kod %}selected{% endif %}>{{ etiket }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-5">
+            <label class="form-label small fw-semibold">Kategori Filtresi</label>
+            <select name="kategori" class="form-select">
+                <option value="">Tüm Kategoriler</option>
+                {% for kod, etiket in kategoriler %}
+                    <option value="{{ kod }}" {% if kategori_filtre == kod %}selected{% endif %}>{{ etiket }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-slate w-100">Filtrele</button>
+            {% if durum_filtre or kategori_filtre %}
+                <a href="{% url 'yonetici:ariza_list' %}" class="btn btn-outline-secondary btn-touch">Sıfırla</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Arızalar -->
+<div class="app-card p-3 p-lg-4">
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Daire</th>
+                    <th>Kategori &amp; Konum</th>
+                    <th>Açıklama / Çözüm Notu</th>
+                    <th>Tarih</th>
+                    <th>Durum</th>
+                    <th style="width: 280px;">Görevli Atama</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ariza in arizalar %}
+                    <tr>
+                        <td class="fw-semibold">{{ ariza.daire }}</td>
+                        <td>
+                            <div class="fw-semibold">{{ ariza.get_kategori_display }}</div>
+                            <small class="text-muted"><i class="bi bi-geo-alt"></i> {{ ariza.konum_detay }}</small>
+                        </td>
+                        <td>
+                            <div class="small">{{ ariza.aciklama }}</div>
+                            {% if ariza.cozum_notu %}
+                                <div class="small text-success mt-1">
+                                    <strong>Çözüm:</strong> {{ ariza.cozum_notu }}
+                                </div>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">{{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}</td>
+                        <td>
+                            {% if ariza.durum == 'yeni' %}
+                                <span class="badge-status badge-yeni">Yeni</span>
+                            {% elif ariza.durum == 'islemde' %}
+                                <span class="badge-status badge-islemde">İşlemde</span>
+                            {% else %}
+                                <span class="badge-status badge-cozuldu">Çözüldü</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" action="{% url 'yonetici:ariza_gorevli_ata' ariza.pk %}" class="d-flex gap-2">
+                                {% csrf_token %}
+                                <select name="atanan_gorevli" class="form-select form-select-sm">
+                                    <option value="">— Atanmadı —</option>
+                                    {% for g in gorevliler %}
+                                        <option value="{{ g.pk }}" {% if ariza.atanan_gorevli_id == g.pk %}selected{% endif %}>
+                                            {{ g.ad_soyad }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-slate btn-sm px-3" style="min-height: 34px;">Ata</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Seçilen kriterlere uygun ortak alan arızası bulunamadı.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for ariza in arizalar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold">{{ ariza.get_kategori_display }}</div>
+                        <small class="text-muted">{{ ariza.daire }} &bull; {{ ariza.konum_detay }}</small>
+                    </div>
+                    {% if ariza.durum == 'yeni' %}
+                        <span class="badge-status badge-yeni">Yeni</span>
+                    {% elif ariza.durum == 'islemde' %}
+                        <span class="badge-status badge-islemde">İşlemde</span>
+                    {% else %}
+                        <span class="badge-status badge-cozuldu">Çözüldü</span>
+                    {% endif %}
+                </div>
+                <p class="small mb-2">{{ ariza.aciklama }}</p>
+                {% if ariza.cozum_notu %}
+                    <div class="alert alert-success py-2 px-3 small mb-2">
+                        <strong>Çözüm Notu:</strong> {{ ariza.cozum_notu }}
+                    </div>
+                {% endif %}
+                <div class="small text-muted mb-2">{{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}</div>
+                <form method="post" action="{% url 'yonetici:ariza_gorevli_ata' ariza.pk %}" class="d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    <select name="atanan_gorevli" class="form-select">
+                        <option value="">— Görevli Atanmadı —</option>
+                        {% for g in gorevliler %}
+                            <option value="{{ g.pk }}" {% if ariza.atanan_gorevli_id == g.pk %}selected{% endif %}>
+                                {{ g.ad_soyad }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-slate w-100">Görevli Atamasını Kaydet</button>
+                </form>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Seçilen kriterlere uygun ortak alan arızası bulunamadı.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

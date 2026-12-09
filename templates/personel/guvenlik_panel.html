@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Güvenlik Paneli - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Güvenlik Giriş / Çıkış Kontrolü{% endblock %}
+{% block page_subtitle %}Hızlı yaya/araçlı ziyaretçi kaydı oluşturun ve içerideki misafirlerin çıkışını işleyin.{% endblock %}
+
+{% block content %}
+<!-- Üst: Hızlı Yaya / Araçlı Giriş Kayıt Formu -->
+<div class="app-card p-3 p-lg-4 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-person-badge-fill me-1 text-slate"></i> Hızlı Yaya / Araçlı Giriş Kaydı
+        </h2>
+        <span class="badge-status badge-islemde">Şu An İçeride: {{ aktif_sayisi }}</span>
+    </div>
+
+    <form method="post" action="{% url 'personel:ziyaretci_ekle' %}">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-12 col-md-4 col-lg-2">
+                <label for="{{ form.giris_tipi.id_for_label }}" class="form-label small fw-semibold">Giriş Tipi</label>
+                {{ form.giris_tipi }}
+            </div>
+            <div class="col-12 col-md-8 col-lg-3">
+                <label for="{{ form.ad_soyad.id_for_label }}" class="form-label small fw-semibold">Ad Soyad</label>
+                {{ form.ad_soyad }}
+                {% if form.ad_soyad.errors %}<div class="text-danger small mt-1">{{ form.ad_soyad.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-12 col-md-4 col-lg-2" id="plaka-field-group">
+                <label for="{{ form.plaka.id_for_label }}" class="form-label small fw-semibold">Araç Plakası</label>
+                {{ form.plaka }}
+                {% if form.plaka.errors %}<div class="text-danger small mt-1">{{ form.plaka.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-12 col-md-4 col-lg-3">
+                <label for="{{ form.daire.id_for_label }}" class="form-label small fw-semibold">Blok / Daire Seçimi</label>
+                {{ form.daire }}
+                {% if form.daire.errors %}<div class="text-danger small mt-1">{{ form.daire.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-12 col-md-4 col-lg-2">
+                <label for="{{ form.ziyaret_nedeni.id_for_label }}" class="form-label small fw-semibold">Ziyaret Nedeni</label>
+                {{ form.ziyaret_nedeni }}
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-slate w-100">
+                    <i class="bi bi-box-arrow-in-right"></i> Giriş Kaydını Oluştur
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Alt: Aktif İçeridekiler & Arama -->
+<div class="app-card p-3 p-lg-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <h2 class="h6 fw-bold mb-0">Aktif İçeridekiler ({{ aktif_ziyaretciler|length }})</h2>
+        <form method="get" class="d-flex gap-2">
+            <input
+                type="text"
+                name="q"
+                value="{{ arama }}"
+                class="form-control"
+                placeholder="Plaka, daire veya ad soyad ara..."
+            >
+            <button type="submit" class="btn btn-slate px-3">Ara</button>
+            {% if arama %}
+                <a href="{% url 'personel:panel' %}" class="btn btn-outline-secondary btn-touch">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Ad Soyad</th>
+                    <th>Tip / Plaka</th>
+                    <th>Daire</th>
+                    <th>Ziyaret Nedeni</th>
+                    <th>Giriş Saati</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for kayit in aktif_ziyaretciler %}
+                    <tr>
+                        <td class="fw-semibold">{{ kayit.ad_soyad }}</td>
+                        <td>
+                            {% if kayit.giris_tipi == 'arac' %}
+                                <span class="plate-pill">{{ kayit.plaka }}</span>
+                            {% else %}
+                                <span class="badge-status badge-slate-soft">Yaya</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ kayit.daire }}</td>
+                        <td>{{ kayit.get_ziyaret_nedeni_display }}</td>
+                        <td class="small">{{ kayit.giris_saati|date:"d.m.Y H:i" }}</td>
+                        <td class="text-end">
+                            <form method="post" action="{% url 'personel:ziyaretci_cikis' kayit.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-emerald btn-sm px-3" style="min-height: 36px;">
+                                    <i class="bi bi-box-arrow-right"></i> Çıkış Yap
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Şu anda içeride aktif ziyaretçi veya araç bulunmuyor.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for kayit in aktif_ziyaretciler %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold">{{ kayit.ad_soyad }}</div>
+                        <small class="text-muted">{{ kayit.daire }} &bull; {{ kayit.get_ziyaret_nedeni_display }}</small>
+                    </div>
+                    {% if kayit.plaka %}
+                        <span class="plate-pill">{{ kayit.plaka }}</span>
+                    {% else %}
+                        <span class="badge-status badge-slate-soft">Yaya</span>
+                    {% endif %}
+                </div>
+                <div class="small text-muted mb-3">
+                    <i class="bi bi-clock"></i> Giriş: {{ kayit.giris_saati|date:"d.m.Y H:i" }}
+                </div>
+                <form method="post" action="{% url 'personel:ziyaretci_cikis' kayit.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-emerald w-100">
+                        <i class="bi bi-box-arrow-right"></i> Çıkış Yap
+                    </button>
+                </form>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Şu anda içeride aktif ziyaretçi veya araç bulunmuyor.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Son Çıkış Yapanlar -->
+{% if son_cikislar %}
+<div class="app-card p-3 p-lg-4">
+    <h2 class="h6 fw-bold mb-3">Son Çıkış Yapanlar</h2>
+    <div class="d-flex flex-column gap-2">
+        {% for kayit in son_cikislar %}
+            <div class="border rounded-3 p-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-1">
+                <div>
+                    <span class="fw-semibold small">{{ kayit.ad_soyad }}</span>
+                    {% if kayit.plaka %}<span class="plate-pill ms-1 small">{{ kayit.plaka }}</span>{% endif %}
+                    <span class="small text-muted ms-1">&bull; {{ kayit.daire }}</span>
+                </div>
+                <small class="text-muted">
+                    {{ kayit.giris_saati|date:"H:i" }} - {{ kayit.cikis_saati|date:"d.m.Y H:i" }}
+                </small>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

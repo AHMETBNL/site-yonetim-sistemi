@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+
+{% block title %}Ortak Alan Arızası Bildir - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Ortak Alan Arıza Bildirimi{% endblock %}
+{% block page_subtitle %}Ortak kullanım alanlarındaki arızaları buradan bildirebilir ve durumunu takip edebilirsiniz.{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- Arıza Bildirim Formu -->
+    <div class="col-12 col-lg-5">
+        <div class="app-card p-3 p-lg-4">
+            <!-- Zorunlu Uyarı Kutusu -->
+            <div class="ortak-alan-uyari mb-3" role="alert">
+                <div class="d-flex align-items-start gap-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0 mt-1"></i>
+                    <div class="small fw-semibold">
+                        Bu alan yalnızca site ortak alanlarındaki arızalar içindir. Daire içi arızalar site yönetiminin sorumluluğunda değildir.
+                    </div>
+                </div>
+            </div>
+
+            {% if daire_var %}
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="{{ form.daire.id_for_label }}" class="form-label small fw-semibold">Bildiren Daire</label>
+                        {{ form.daire }}
+                        {% if form.daire.errors %}<div class="text-danger small mt-1">{{ form.daire.errors.0 }}</div>{% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.kategori.id_for_label }}" class="form-label small fw-semibold">Arıza Konusu (Zorunlu Seçim)</label>
+                        {{ form.kategori }}
+                        {% if form.kategori.errors %}<div class="text-danger small mt-1">{{ form.kategori.errors.0 }}</div>{% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.konum_detay.id_for_label }}" class="form-label small fw-semibold">Konum Detayı</label>
+                        {{ form.konum_detay }}
+                        {% if form.konum_detay.errors %}<div class="text-danger small mt-1">{{ form.konum_detay.errors.0 }}</div>{% endif %}
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="{{ form.aciklama.id_for_label }}" class="form-label small fw-semibold">Arıza Açıklaması</label>
+                        {{ form.aciklama }}
+                        {% if form.aciklama.errors %}<div class="text-danger small mt-1">{{ form.aciklama.errors.0 }}</div>{% endif %}
+                    </div>
+
+                    <button type="submit" class="btn btn-slate w-100">
+                        <i class="bi bi-send-check"></i> Arıza Bildirimini Gönder
+                    </button>
+                </form>
+            {% else %}
+                <div class="alert alert-warning mb-0">
+                    Hesabınıza henüz bir daire atanmadığı için bildirim oluşturamazsınız. Lütfen site yönetimine başvurun.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Kendi Bildirdiği Arızalar Listesi -->
+    <div class="col-12 col-lg-7">
+        <div class="app-card p-3 p-lg-4">
+            <h2 class="h6 fw-bold mb-3">Bildirdiğim Arızalar ({{ arizalar|length }})</h2>
+
+            {% for ariza in arizalar %}
+                <div class="mobile-record-card">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <div class="fw-bold">{{ ariza.get_kategori_display }}</div>
+                            <small class="text-muted">
+                                <i class="bi bi-geo-alt"></i> {{ ariza.konum_detay }} &bull; {{ ariza.daire }}
+                            </small>
+                        </div>
+                        {% if ariza.durum == 'yeni' %}
+                            <span class="badge-status badge-yeni">Yeni</span>
+                        {% elif ariza.durum == 'islemde' %}
+                            <span class="badge-status badge-islemde">İşlemde</span>
+                        {% else %}
+                            <span class="badge-status badge-cozuldu">Çözüldü</span>
+                        {% endif %}
+                    </div>
+                    <p class="small mb-2">{{ ariza.aciklama }}</p>
+                    {% if ariza.cozum_notu %}
+                        <div class="alert alert-success py-2 px-3 small mb-2">
+                            <strong>Çözüm Notu:</strong> {{ ariza.cozum_notu }}
+                        </div>
+                    {% endif %}
+                    <div class="d-flex justify-content-between small text-muted pt-2 border-top">
+                        <span>Görevli: {{ ariza.atanan_gorevli.ad_soyad|default:"Atama bekleniyor" }}</span>
+                        <span>{{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}</span>
+                    </div>
+                </div>
+            {% empty %}
+                <p class="text-muted small mb-0">Henüz bildirdiğiniz bir ortak alan arızası bulunmuyor.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

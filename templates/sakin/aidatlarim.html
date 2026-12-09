@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}Aidatlarım - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Aidatlarım{% endblock %}
+{% block page_subtitle %}Yalnızca kendi dairenize ait geçmiş ve güncel aidat kayıtları.{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6">
+        <div class="kpi-card kpi-red">
+            <div class="text-muted small fw-medium">Toplam Ödenmemiş Aidat</div>
+            <div class="h3 fw-bold text-danger mb-0 mt-1">{{ odenmemis_toplam|floatformat:2 }} ₺</div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6">
+        <div class="kpi-card kpi-emerald">
+            <div class="text-muted small fw-medium">Toplam Ödenen Aidat</div>
+            <div class="h3 fw-bold text-success mb-0 mt-1">{{ odenen_toplam|floatformat:2 }} ₺</div>
+        </div>
+    </div>
+</div>
+
+<div class="app-card p-3 p-lg-4">
+    <h2 class="h6 fw-bold mb-3">Aidat Geçmişi</h2>
+
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Daire</th>
+                    <th>Dönem</th>
+                    <th>Tutar</th>
+                    <th>Durum</th>
+                    <th>Ödeme Tarihi</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for aidat in aidatlar %}
+                    <tr>
+                        <td class="fw-semibold">{{ aidat.daire }}</td>
+                        <td>{{ aidat.donem }}</td>
+                        <td class="fw-bold">{{ aidat.tutar|floatformat:2 }} ₺</td>
+                        <td>
+                            {% if aidat.odendi_mi %}
+                                <span class="badge-status badge-odendi"><i class="bi bi-check-circle-fill"></i> Ödedi</span>
+                            {% else %}
+                                <span class="badge-status badge-odenmedi"><i class="bi bi-exclamation-circle-fill"></i> Ödemedi</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">
+                            {{ aidat.odeme_tarihi|date:"d.m.Y H:i"|default:"—" }}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">Dairenize ait henüz aidat kaydı bulunmuyor.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for aidat in aidatlar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold">{{ aidat.donem }}</div>
+                        <small class="text-muted">{{ aidat.daire }}</small>
+                    </div>
+                    {% if aidat.odendi_mi %}
+                        <span class="badge-status badge-odendi">Ödedi</span>
+                    {% else %}
+                        <span class="badge-status badge-odenmedi">Ödemedi</span>
+                    {% endif %}
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fs-5 fw-bold text-slate">{{ aidat.tutar|floatformat:2 }} ₺</span>
+                    <small class="text-muted">
+                        {% if aidat.odeme_tarihi %}
+                            Ödeme: {{ aidat.odeme_tarihi|date:"d.m.Y" }}
+                        {% else %}
+                            Ödeme bekliyor
+                        {% endif %}
+                    </small>
+                </div>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Dairenize ait henüz aidat kaydı bulunmuyor.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block title %}Site Sakini Paneli - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Hoş Geldiniz, {{ user.ad_soyad }}{% endblock %}
+{% block page_subtitle %}
+    {% if daireler %}
+        Kayıtlı Daireniz:
+        {% for d in daireler %}
+            <strong>{{ d }}</strong>{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+    {% else %}
+        Henüz üzerinize tanımlı bir daire bulunmuyor.
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <!-- Güncel Ödenmemiş Aidat Durumu Kartı -->
+    <div class="col-12 col-lg-6">
+        <div class="kpi-card {% if odenmemis_sayisi > 0 %}kpi-red{% else %}kpi-emerald{% endif %}">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <div class="text-muted small fw-medium">Güncel Ödenmemiş Aidat Durumu</div>
+                    {% if odenmemis_sayisi > 0 %}
+                        <div class="h3 fw-bold text-danger mb-0 mt-1">{{ odenmemis_toplam|floatformat:2 }} ₺</div>
+                        <small class="text-muted">{{ odenmemis_sayisi }} adet ödenmemiş dönem aidatınız var.</small>
+                    {% else %}
+                        <div class="h3 fw-bold text-success mb-0 mt-1">Borç Bulunmuyor</div>
+                        <small class="text-muted">Tüm aidatlarınız ödenmiş görünüyor.</small>
+                    {% endif %}
+                </div>
+                <div class="kpi-icon" style="background-color: {% if odenmemis_sayisi > 0 %}#FEF2F2; color: #EF4444;{% else %}#ECFDF5; color: #10B981;{% endif %}">
+                    <i class="bi bi-receipt"></i>
+                </div>
+            </div>
+            {% if odenmemis_aidatlar %}
+                <div class="mt-2 pt-2 border-top d-flex flex-column gap-1">
+                    {% for aidat in odenmemis_aidatlar %}
+                        <div class="d-flex justify-content-between small">
+                            <span>{{ aidat.donem }} ({{ aidat.daire }})</span>
+                            <span class="badge-status badge-odenmedi">{{ aidat.tutar|floatformat:2 }} ₺</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <div class="mt-3">
+                <a href="{% url 'sakin:aidatlarim' %}" class="btn btn-outline-dark btn-touch w-100">
+                    <i class="bi bi-list-check"></i> Tüm Aidatlarımı Görüntüle
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Son Duyuru Kartı -->
+    <div class="col-12 col-lg-6">
+        <div class="kpi-card kpi-slate">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div class="text-muted small fw-medium">Son Site Duyurusu</div>
+                {% if son_duyuru %}
+                    {% if son_duyuru.onem_derecesi == 'acil' %}
+                        <span class="badge-status badge-acil">Acil</span>
+                    {% elif son_duyuru.onem_derecesi == 'onemli' %}
+                        <span class="badge-status badge-onemli">Önemli</span>
+                    {% else %}
+                        <span class="badge-status badge-normal-soft">Normal</span>
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% if son_duyuru %}
+                <h2 class="h6 fw-bold mb-1">{{ son_duyuru.baslik }}</h2>
+                <p class="small text-secondary mb-2">{{ son_duyuru.icerik|truncatechars:140 }}</p>
+                <div class="small text-muted mb-3">{{ son_duyuru.yayin_tarihi|date:"d.m.Y H:i" }}</div>
+            {% else %}
+                <p class="text-muted small mb-3">Henüz yayınlanmış duyuru bulunmuyor.</p>
+            {% endif %}
+            <a href="{% url 'sakin:duyurular' %}" class="btn btn-outline-dark btn-touch w-100">
+                <i class="bi bi-megaphone"></i> Tüm Duyuruları Oku
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Büyük Ortak Alan Arızası Bildir Butonu -->
+<div class="app-card p-3 p-lg-4 mb-4 border-start border-4" style="border-left-color: #F59E0B !important;">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div>
+            <h2 class="h5 fw-bold mb-1">Ortak Alanlarda Bir Sorun mu Var?</h2>
+            <p class="text-muted small mb-0">
+                Asansör, aydınlatma, hidrofor veya otopark bariyeri gibi ortak alan arızalarını yönetime bildirin.
+            </p>
+        </div>
+        <a href="{% url 'sakin:arizalar' %}" class="btn btn-amber btn-lg w-100 w-md-auto px-4">
+            <i class="bi bi-wrench-adjustable-circle-fill"></i> Ortak Alan Arızası Bildir
+        </a>
+    </div>
+</div>
+
+<!-- Son Bildirilen Arızalar -->
+<div class="app-card p-3 p-lg-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Bildirdiğim Son Ortak Alan Arızaları</h2>
+        <a href="{% url 'sakin:arizalar' %}" class="small text-decoration-none fw-semibold">Tümü</a>
+    </div>
+    {% if son_arizalar %}
+        <div class="d-flex flex-column gap-2">
+            {% for ariza in son_arizalar %}
+                <div class="mobile-record-card mb-0">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div class="fw-semibold">{{ ariza.get_kategori_display }}</div>
+                        {% if ariza.durum == 'yeni' %}
+                            <span class="badge-status badge-yeni">Yeni</span>
+                        {% elif ariza.durum == 'islemde' %}
+                            <span class="badge-status badge-islemde">İşlemde</span>
+                        {% else %}
+                            <span class="badge-status badge-cozuldu">Çözüldü</span>
+                        {% endif %}
+                    </div>
+                    <div class="small text-muted">{{ ariza.konum_detay }} &bull; {{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}</div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted small mb-0">Henüz oluşturduğunuz bir ortak alan arıza bildirimi yok.</p>
+    {% endif %}
+</div>
+{% endblock %}

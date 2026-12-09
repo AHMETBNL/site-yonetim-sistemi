@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block title %}Kullanıcı & Daire Yönetimi - Site Yönetim Sistemi{% endblock %}
+{% block page_title %}Kullanıcı ve Daire Yönetimi{% endblock %}
+{% block page_subtitle %}Yeni daire oluşturun, sakin/personel kaydı açın ve daire atamalarını yönetin.{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <!-- Yeni Daire Ekleme -->
+    <div class="col-12 col-lg-5">
+        <div class="app-card p-3 p-lg-4 h-100">
+            <h2 class="h6 fw-bold mb-3">
+                <i class="bi bi-building-add me-1 text-slate"></i> Yeni Daire Ekle
+            </h2>
+            <form method="post" action="{% url 'yonetici:daire_ekle' %}">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ daire_form.blok.id_for_label }}" class="form-label small fw-semibold">Blok</label>
+                    {{ daire_form.blok }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ daire_form.daire_no.id_for_label }}" class="form-label small fw-semibold">Daire No</label>
+                    {{ daire_form.daire_no }}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ daire_form.sakin.id_for_label }}" class="form-label small fw-semibold">Site Sakini (Opsiyonel)</label>
+                    {{ daire_form.sakin }}
+                </div>
+                <button type="submit" class="btn btn-slate w-100">
+                    <i class="bi bi-plus-lg"></i> Daireyi Kaydet
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Yeni Kullanıcı Oluşturma -->
+    <div class="col-12 col-lg-7">
+        <div class="app-card p-3 p-lg-4 h-100">
+            <h2 class="h6 fw-bold mb-3">
+                <i class="bi bi-person-plus-fill me-1 text-slate"></i> Yeni Kullanıcı Oluştur
+            </h2>
+            <form method="post" action="{% url 'yonetici:kullanici_ekle' %}">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.first_name.id_for_label }}" class="form-label small fw-semibold">Ad</label>
+                        {{ kullanici_form.first_name }}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.last_name.id_for_label }}" class="form-label small fw-semibold">Soyad</label>
+                        {{ kullanici_form.last_name }}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.username.id_for_label }}" class="form-label small fw-semibold">Kullanıcı Adı</label>
+                        {{ kullanici_form.username }}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.phone.id_for_label }}" class="form-label small fw-semibold">Telefon</label>
+                        {{ kullanici_form.phone }}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.role.id_for_label }}" class="form-label small fw-semibold">Kullanıcı Rolü</label>
+                        {{ kullanici_form.role }}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.password.id_for_label }}" class="form-label small fw-semibold">Şifre</label>
+                        {{ kullanici_form.password }}
+                    </div>
+                    <div class="col-12" id="kullanici-daire-group">
+                        <label for="{{ kullanici_form.daire.id_for_label }}" class="form-label small fw-semibold">Daire Ataması (Site Sakini İse)</label>
+                        {{ kullanici_form.daire }}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-emerald w-100">
+                            <i class="bi bi-check2-circle"></i> Kullanıcıyı Oluştur
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Daireler Listesi ve Sakin Ataması -->
+<div class="app-card p-3 p-lg-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Kayıtlı Daireler ({{ daireler|length }})</h2>
+    </div>
+
+    <!-- Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Blok</th>
+                    <th>Daire No</th>
+                    <th>Mevcut Sakin</th>
+                    <th style="width: 340px;">Sakin Ata / Güncelle</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for daire in daireler %}
+                    <tr>
+                        <td class="fw-semibold">{{ daire.blok }}</td>
+                        <td>Daire {{ daire.daire_no }}</td>
+                        <td>
+                            {% if daire.sakin %}
+                                <span class="badge-status badge-odendi">{{ daire.sakin.ad_soyad }}</span>
+                            {% else %}
+                                <span class="badge-status badge-slate-soft">Boş Daire</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex gap-2">
+                                {% csrf_token %}
+                                <select name="sakin_id" class="form-select form-select-sm">
+                                    <option value="">— Boş Daire —</option>
+                                    {% for sakin in sakinler %}
+                                        <option value="{{ sakin.pk }}" {% if daire.sakin_id == sakin.pk %}selected{% endif %}>
+                                            {{ sakin.ad_soyad }} ({{ sakin.username }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-slate btn-sm px-3" style="min-height: 34px;">Kaydet</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-4">Kayıtlı daire bulunmuyor.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for daire in daireler %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold">{{ daire }}</span>
+                    {% if daire.sakin %}
+                        <span class="badge-status badge-odendi">{{ daire.sakin.ad_soyad }}</span>
+                    {% else %}
+                        <span class="badge-status badge-slate-soft">Boş</span>
+                    {% endif %}
+                </div>
+                <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    <select name="sakin_id" class="form-select">
+                        <option value="">— Boş Daire —</option>
+                        {% for sakin in sakinler %}
+                            <option value="{{ sakin.pk }}" {% if daire.sakin_id == sakin.pk %}selected{% endif %}>
+                                {{ sakin.ad_soyad }} ({{ sakin.username }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-slate w-100">Sakin Atamasını Güncelle</button>
+                </form>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Kayıtlı daire bulunmuyor.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Sistem Kullanıcıları -->
+<div class="app-card p-3 p-lg-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <h2 class="h6 fw-bold mb-0">Kayıtlı Kullanıcılar ({{ kullanicilar|length }})</h2>
+        <form method="get" class="d-flex gap-2">
+            <select name="rol" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">Tüm Roller</option>
+                {% for kod, etiket in roller %}
+                    <option value="{{ kod }}" {% if rol_filtre == kod %}selected{% endif %}>{{ etiket }}</option>
+                {% endfor %}
+            </select>
+            {% if rol_filtre %}
+                <a href="{% url 'yonetici:kullanici_daire_list' %}" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Ad Soyad</th>
+                    <th>Kullanıcı Adı</th>
+                    <th>Rol</th>
+                    <th>Telefon</th>
+                    <th>Daire</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for k in kullanicilar %}
+                    <tr>
+                        <td class="fw-semibold">{{ k.ad_soyad }}</td>
+                        <td><code>{{ k.username }}</code></td>
+                        <td><span class="badge-status badge-slate-soft">{{ k.get_role_display }}</span></td>
+                        <td>{{ k.phone|default:"—" }}</td>
+                        <td>
+                            {% for d in k.daireler.all %}
+                                <span class="badge bg-light text-dark border">{{ d }}</span>
+                            {% empty %}
+                                <span class="text-muted small">—</span>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="d-lg-none">
+        {% for k in kullanicilar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-start mb-1">
+                    <div>
+                        <div class="fw-bold">{{ k.ad_soyad }}</div>
+                        <small class="text-muted">@{{ k.username }}</small>
+                    </div>
+                    <span class="badge-status badge-slate-soft">{{ k.get_role_display }}</span>
+                </div>
+                <div class="small text-muted mt-2">
+                    <div><i class="bi bi-telephone"></i> {{ k.phone|default:"Telefon girilmemiş" }}</div>
+                    {% if k.daireler.all %}
+                        <div class="mt-1">
+                            {% for d in k.daireler.all %}
+                                <span class="badge bg-light text-dark border">{{ d }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
