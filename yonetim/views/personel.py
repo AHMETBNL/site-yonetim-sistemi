@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -45,12 +46,14 @@ def panel(request):
         cikis_saati__isnull=True
     )
     if arama:
-        aktif_ziyaretciler = aktif_ziyaretciler.filter(
+        q_filtre = (
             Q(plaka__icontains=arama)
             | Q(ad_soyad__icontains=arama)
             | Q(daire__blok__icontains=arama)
-            | Q(daire__daire_no__icontains=arama)
         )
+        if arama.isdigit():
+            q_filtre |= Q(daire__daire_no=int(arama))
+        aktif_ziyaretciler = aktif_ziyaretciler.filter(q_filtre)
 
     son_cikislar = ZiyaretciKaydi.objects.select_related('daire').filter(
         cikis_saati__isnull=False
@@ -101,6 +104,32 @@ def ariza_durum_guncelle(request, pk):
         messages.error(request, 'Geçersiz işlem isteği.')
 
     return redirect('personel:panel')
+
+
+@role_required(CustomUser.Role.GOREVLI)
+@require_POST
+def ariza_cozum_notu_duzenle(request, pk):
+    """Apartman görevlisinin kendisine atanan çözülmüş arızanın çözüm notunu düzenlemesi."""
+    ariza = get_object_or_404(
+        OrtakAlanArizasi,
+        pk=pk,
+        atanan_gorevli=request.user,
+    )
+    if ariza.durum != OrtakAlanArizasi.Durum.COZULDU:
+        messages.error(
+            request,
+            'Yalnızca çözüldü durumundaki arızaların çözüm notu düzenlenebilir.',
+        )
+    else:
+        ariza.cozum_notu = request.POST.get('cozum_notu', '').strip()
+        ariza.save(update_fields=['cozum_notu', 'guncelleme_tarihi'])
+        messages.success(request, 'Çözüm notu güncellendi.')
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('personel:panel')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
 
 
 @role_required(CustomUser.Role.GUVENLIK)

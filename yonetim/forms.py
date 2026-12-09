@@ -18,8 +18,8 @@ class DaireForm(forms.ModelForm):
             'blok': forms.TextInput(
                 attrs={'class': 'form-control', 'placeholder': 'Örn: A Blok'}
             ),
-            'daire_no': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Örn: 1'}
+            'daire_no': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 1, 'placeholder': 'Örn: 1'}
             ),
             'sakin': forms.Select(attrs={'class': 'form-select'}),
         }
@@ -36,9 +36,6 @@ class DaireForm(forms.ModelForm):
     def clean_blok(self):
         return self.cleaned_data['blok'].strip()
 
-    def clean_daire_no(self):
-        return self.cleaned_data['daire_no'].strip()
-
 
 class KullaniciOlusturForm(forms.ModelForm):
     """Yöneticinin yeni site sakini, görevli, güvenlik veya yönetici ekleme formu."""
@@ -51,7 +48,7 @@ class KullaniciOlusturForm(forms.ModelForm):
     )
     daire = forms.ModelChoiceField(
         label='Daire (Site Sakini İse)',
-        queryset=Daire.objects.all(),
+        queryset=Daire.objects.all().order_by('blok', 'daire_no'),
         required=False,
         empty_label='— Daire Seçiniz (Opsiyonel) —',
         widget=forms.Select(attrs={'class': 'form-select'}),
@@ -137,6 +134,11 @@ class TekliAidatForm(forms.ModelForm):
                 attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '1500.00'}
             ),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['daire'].queryset = Daire.objects.all().order_by('blok', 'daire_no')
+        self.fields['daire'].empty_label = '— Daire Seçiniz —'
 
     def clean_donem(self):
         return self.cleaned_data['donem'].strip()

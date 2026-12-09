@@ -76,7 +76,12 @@ def dashboard(request):
 def kullanici_daire_list(request):
     """Daire ve kullanıcı yönetim ekranı."""
     rol_filtre = request.GET.get('rol', '').strip()
-    daireler = Daire.objects.select_related('sakin').all()
+    blok_filtre = request.GET.get('blok', '').strip()
+
+    daireler = Daire.objects.select_related('sakin').order_by('blok', 'daire_no')
+    if blok_filtre:
+        daireler = daireler.filter(blok=blok_filtre)
+
     kullanicilar = CustomUser.objects.prefetch_related('daireler').all()
     if rol_filtre:
         kullanicilar = kullanicilar.filter(role=rol_filtre)
@@ -84,6 +89,11 @@ def kullanici_daire_list(request):
     sakinler = CustomUser.objects.filter(
         role=CustomUser.Role.SAKIN, is_active=True
     ).order_by('first_name', 'last_name', 'username')
+
+    bloklar = list(
+        Daire.objects.values_list('blok', flat=True).distinct().order_by('blok')
+    )
+    toplam_daire_sayisi = Daire.objects.count()
 
     return render(
         request,
@@ -95,6 +105,9 @@ def kullanici_daire_list(request):
             'daire_form': DaireForm(),
             'kullanici_form': KullaniciOlusturForm(),
             'rol_filtre': rol_filtre,
+            'blok_filtre': blok_filtre,
+            'bloklar': bloklar,
+            'toplam_daire_sayisi': toplam_daire_sayisi,
             'roller': CustomUser.Role.choices,
         },
     )
@@ -131,7 +144,12 @@ def daire_sakin_ata(request, pk):
         daire.sakin = sakin
         daire.save(update_fields=['sakin'])
         messages.success(request, f'{daire} dairesine {sakin.ad_soyad} atandı.')
-    return redirect('yonetici:kullanici_daire_list')
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:kullanici_daire_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -155,11 +173,16 @@ def kullanici_ekle(request):
 @role_required(CustomUser.Role.YONETICI)
 def aidat_list(request):
     """Aidat listeleme, filtreleme, toplu/tekli oluşturma ve durum güncelleme ekranı."""
+    blok_filtre = request.GET.get('blok', '').strip()
     daire_filtre = request.GET.get('daire', '').strip()
     donem_filtre = request.GET.get('donem', '').strip()
     durum_filtre = request.GET.get('durum', '').strip()
 
-    aidatlar = Aidat.objects.select_related('daire', 'daire__sakin').all()
+    aidatlar = Aidat.objects.select_related('daire', 'daire__sakin').order_by(
+        '-olusturma_tarihi', 'daire__blok', 'daire__daire_no'
+    )
+    if blok_filtre:
+        aidatlar = aidatlar.filter(daire__blok=blok_filtre)
     if daire_filtre:
         aidatlar = aidatlar.filter(daire_id=daire_filtre)
     if donem_filtre:
@@ -172,7 +195,14 @@ def aidat_list(request):
     donemler = (
         Aidat.objects.values_list('donem', flat=True).distinct().order_by('-donem')
     )
-    daireler = Daire.objects.select_related('sakin').all()
+    bloklar = list(
+        Daire.objects.values_list('blok', flat=True).distinct().order_by('blok')
+    )
+    daireler = Daire.objects.select_related('sakin').order_by('blok', 'daire_no')
+    if blok_filtre:
+        filtre_daireleri = daireler.filter(blok=blok_filtre)
+    else:
+        filtre_daireleri = daireler
 
     toplam_tutar = aidatlar.aggregate(toplam=Sum('tutar'))['toplam'] or Decimal('0.00')
     odenmemis_tutar = (
@@ -185,8 +215,10 @@ def aidat_list(request):
         'yonetici/aidatlar.html',
         {
             'aidatlar': aidatlar,
-            'daireler': daireler,
+            'daireler': filtre_daireleri,
+            'bloklar': bloklar,
             'donemler': donemler,
+            'blok_filtre': blok_filtre,
             'daire_filtre': daire_filtre,
             'donem_filtre': donem_filtre,
             'durum_filtre': durum_filtre,
@@ -201,7 +233,7 @@ def aidat_list(request):
 @role_required(CustomUser.Role.YONETICI)
 @require_POST
 def aidat_toplu_olustur(request):
-    """Tüm dairelere seçilen dönem ve tutar için toplu aidat tanımlar."""
+    """Tüm dairelere (veya seçilen bloğa) dönem ve tutar için toplu aidat tanımlar."""
     form = TopluAidatForm(request.POST)
     if not form.is_valid():
         for hatalar in form.errors.values():
@@ -211,14 +243,21 @@ def aidat_toplu_olustur(request):
 
     donem = form.cleaned_data['donem']
     tutar = form.cleaned_data['tutar']
-    daireler = list(Daire.objects.all())
+    secili_blok = request.POST.get('blok', '').strip()
+
+    daire_qs = Daire.objects.order_by('blok', 'daire_no')
+    if secili_blok:
+        daire_qs = daire_qs.filter(blok=secili_blok)
+    daireler = list(daire_qs)
 
     if not daireler:
         messages.warning(request, 'Sistemde kayıtlı daire bulunamadığı için aidat oluşturulamadı.')
         return redirect('yonetici:aidat_list')
 
     mevcut_daire_idler = set(
-        Aidat.objects.filter(donem=donem).values_list('daire_id', flat=True)
+        Aidat.objects.filter(donem=donem, daire__in=daireler).values_list(
+            'daire_id', flat=True
+        )
     )
     olusturulacaklar = [
         Aidat(daire=daire, donem=donem, tutar=tutar)
@@ -231,21 +270,22 @@ def aidat_toplu_olustur(request):
 
     olusturulan_sayi = len(olusturulacaklar)
     atlanan_sayi = len(daireler) - olusturulan_sayi
+    hedef_etiket = f'{secili_blok} içindeki ' if secili_blok else ''
 
     if olusturulan_sayi > 0 and atlanan_sayi > 0:
         messages.success(
             request,
-            f'"{donem}" dönemi için {olusturulan_sayi} daireye aidat oluşturuldu ({atlanan_sayi} dairede zaten kayıt olduğu için atlandı).',
+            f'"{donem}" dönemi için {hedef_etiket}{olusturulan_sayi} daireye aidat oluşturuldu ({atlanan_sayi} dairede zaten kayıt olduğu için atlandı).',
         )
     elif olusturulan_sayi > 0:
         messages.success(
             request,
-            f'"{donem}" dönemi için tüm ({olusturulan_sayi}) daireye {tutar} ₺ aidat oluşturuldu.',
+            f'"{donem}" dönemi için {hedef_etiket}tüm ({olusturulan_sayi}) daireye {tutar} ₺ aidat oluşturuldu.',
         )
     else:
         messages.warning(
             request,
-            f'"{donem}" dönemi için tüm dairelerde zaten aidat kaydı mevcut.',
+            f'"{donem}" dönemi için seçili dairelerde zaten aidat kaydı mevcut.',
         )
     return redirect('yonetici:aidat_list')
 
@@ -348,6 +388,28 @@ def ariza_gorevli_ata(request, pk):
 
 
 @role_required(CustomUser.Role.YONETICI)
+@require_POST
+def ariza_cozum_notu_duzenle(request, pk):
+    """Yöneticinin çözüldü durumundaki herhangi bir arızanın çözüm notunu güncellemesi."""
+    ariza = get_object_or_404(OrtakAlanArizasi, pk=pk)
+    if ariza.durum != OrtakAlanArizasi.Durum.COZULDU:
+        messages.error(
+            request,
+            'Yalnızca çözüldü durumundaki arızaların çözüm notu düzenlenebilir.',
+        )
+    else:
+        ariza.cozum_notu = request.POST.get('cozum_notu', '').strip()
+        ariza.save(update_fields=['cozum_notu', 'guncelleme_tarihi'])
+        messages.success(request, 'Çözüm notu güncellendi.')
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:ariza_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
+
+
+@role_required(CustomUser.Role.YONETICI)
 def duyuru_list(request):
     """Duyuru ekleme ve listeleme ekranı."""
     if request.method == 'POST':
@@ -418,12 +480,14 @@ def guvenlik_kayitlari(request):
     ).all()
 
     if arama:
-        kayitlar = kayitlar.filter(
+        q_filtre = (
             Q(plaka__icontains=arama)
             | Q(ad_soyad__icontains=arama)
             | Q(daire__blok__icontains=arama)
-            | Q(daire__daire_no__icontains=arama)
         )
+        if arama.isdigit():
+            q_filtre |= Q(daire__daire_no=int(arama))
+        kayitlar = kayitlar.filter(q_filtre)
     if daire_filtre:
         kayitlar = kayitlar.filter(daire_id=daire_filtre)
     if durum_filtre == 'iceride':

@@ -10,7 +10,10 @@ class Daire(models.Model):
     """Site içerisindeki blok ve daire kayıtları."""
 
     blok = models.CharField('Blok', max_length=30)
-    daire_no = models.CharField('Daire No', max_length=10)
+    daire_no = models.PositiveIntegerField(
+        'Daire No',
+        validators=[MinValueValidator(1)],
+    )
     sakin = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

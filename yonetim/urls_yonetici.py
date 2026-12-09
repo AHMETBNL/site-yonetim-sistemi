@@ -16,6 +16,7 @@ urlpatterns = [
     path('aidat/<int:pk>/durum-degistir/', yonetici.aidat_durum_degistir, name='aidat_durum_degistir'),
     path('arizalar/', yonetici.ariza_list, name='ariza_list'),
     path('ariza/<int:pk>/ata/', yonetici.ariza_gorevli_ata, name='ariza_gorevli_ata'),
+    path('ariza/<int:pk>/cozum-notu-duzenle/', yonetici.ariza_cozum_notu_duzenle, name='ariza_cozum_notu_duzenle'),
     path('duyurular/', yonetici.duyuru_list, name='duyuru_list'),
     path('duyurular/<int:pk>/duzenle/', yonetici.duyuru_duzenle, name='duyuru_duzenle'),
     path('duyurular/<int:pk>/sil/', yonetici.duyuru_sil, name='duyuru_sil'),

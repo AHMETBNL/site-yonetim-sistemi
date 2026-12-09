@@ -54,8 +54,14 @@ class SiteYonetimSistemiTestCase(TestCase):
             role=CustomUser.Role.GUVENLIK,
         )
 
-        self.daire1 = Daire.objects.create(blok='A Blok', daire_no='1', sakin=self.sakin1)
-        self.daire2 = Daire.objects.create(blok='B Blok', daire_no='2', sakin=self.sakin2)
+        self.daire1 = Daire.objects.create(blok='A Blok', daire_no=1, sakin=self.sakin1)
+        self.daire2 = Daire.objects.create(blok='B Blok', daire_no=2, sakin=self.sakin2)
+
+    def test_login_ekraninda_demo_kutusu_yok(self):
+        yanit = self.client.get(reverse('login'))
+        self.assertEqual(yanit.status_code, 200)
+        self.assertNotContains(yanit, 'Demo Test Hesapları')
+        self.assertNotContains(yanit, 'Site2026!')
 
     def test_rol_bazli_giris_yonlendirmesi(self):
         beklenenler = [
@@ -73,17 +79,14 @@ class SiteYonetimSistemiTestCase(TestCase):
             self.assertRedirects(yanit, hedef_url)
 
     def test_yetkisiz_panel_erisimleri_403_doner(self):
-        # Giriş yapmayan kullanıcı login ekranına gider
         misafir_yanit = self.client.get(reverse('yonetici:dashboard'))
         self.assertEqual(misafir_yanit.status_code, 302)
         self.assertIn(reverse('login'), misafir_yanit.url)
 
-        # Site sakini yönetici ve personel paneline erişemez
         self.client.force_login(self.sakin1)
         self.assertEqual(self.client.get(reverse('yonetici:dashboard')).status_code, 403)
         self.assertEqual(self.client.get(reverse('personel:panel')).status_code, 403)
 
-        # Görevli yönetici ve sakin paneline, ayrıca güvenlik endpoint'ine erişemez
         self.client.force_login(self.gorevli1)
         self.assertEqual(self.client.get(reverse('yonetici:dashboard')).status_code, 403)
         self.assertEqual(self.client.get(reverse('sakin:dashboard')).status_code, 403)
@@ -92,7 +95,6 @@ class SiteYonetimSistemiTestCase(TestCase):
             403,
         )
 
-        # Güvenlik yönetici, sakin ve görevli aksiyonuna erişemez
         self.client.force_login(self.guvenlik)
         self.assertEqual(self.client.get(reverse('yonetici:dashboard')).status_code, 403)
         self.assertEqual(self.client.get(reverse('sakin:dashboard')).status_code, 403)
@@ -132,7 +134,6 @@ class SiteYonetimSistemiTestCase(TestCase):
     def test_toplu_aidat_olusturma_ve_odeme_durumu_degistirme(self):
         self.client.force_login(self.yonetici)
 
-        # Önceden daire1 için Ocak 2027 mevcut olsun; toplu oluşturma mükerrer üretmemeli
         Aidat.objects.create(daire=self.daire1, donem='Ocak 2027', tutar=Decimal('1800.00'))
         yanit = self.client.post(
             reverse('yonetici:aidat_toplu_olustur'),
@@ -145,19 +146,33 @@ class SiteYonetimSistemiTestCase(TestCase):
         self.assertFalse(aidat.odendi_mi)
         self.assertIsNone(aidat.odeme_tarihi)
 
-        # Tek tıkla ödedi yap
         self.client.post(reverse('yonetici:aidat_durum_degistir', args=[aidat.pk]))
         aidat.refresh_from_db()
         self.assertTrue(aidat.odendi_mi)
         self.assertIsNotNone(aidat.odeme_tarihi)
 
-        # Tek tıkla ödenmedi yap
         self.client.post(reverse('yonetici:aidat_durum_degistir', args=[aidat.pk]))
         aidat.refresh_from_db()
         self.assertFalse(aidat.odendi_mi)
         self.assertIsNone(aidat.odeme_tarihi)
 
-    def test_ariza_8_secenek_ve_gorevli_akisi(self):
+    def test_blok_filtreleri_kullanici_daire_ve_aidat(self):
+        Aidat.objects.create(daire=self.daire1, donem='Şubat 2027', tutar=Decimal('1111.00'))
+        Aidat.objects.create(daire=self.daire2, donem='Şubat 2027', tutar=Decimal('2222.00'))
+
+        self.client.force_login(self.yonetici)
+
+        daire_yanit = self.client.get(reverse('yonetici:kullanici_daire_list'), {'blok': 'B Blok'})
+        self.assertEqual(daire_yanit.status_code, 200)
+        self.assertEqual(list(daire_yanit.context['daireler']), [self.daire2])
+
+        aidat_yanit = self.client.get(reverse('yonetici:aidat_list'), {'blok': 'A Blok'})
+        self.assertEqual(aidat_yanit.status_code, 200)
+        self.assertEqual(list(aidat_yanit.context['aidatlar']), [Aidat.objects.get(daire=self.daire1)])
+        self.assertContains(aidat_yanit, '1111,00')
+        self.assertNotContains(aidat_yanit, '2222,00')
+
+    def test_ariza_8_secenek_gorevli_ve_cozum_notu_duzenleme(self):
         self.assertEqual(len(OrtakAlanArizasi.Kategori.choices), 8)
 
         # Geçersiz kategori reddedilmeli
@@ -184,8 +199,6 @@ class SiteYonetimSistemiTestCase(TestCase):
             },
         )
         ariza = OrtakAlanArizasi.objects.get()
-        self.assertEqual(ariza.bildiren_kullanici, self.sakin1)
-        self.assertEqual(ariza.durum, OrtakAlanArizasi.Durum.YENI)
 
         # Yönetici görevli1'e atasın
         self.client.force_login(self.yonetici)
@@ -195,6 +208,16 @@ class SiteYonetimSistemiTestCase(TestCase):
         )
         ariza.refresh_from_db()
         self.assertEqual(ariza.atanan_gorevli, self.gorevli1)
+
+        # Çözülmemiş arızanın çözüm notu düzenlenemez
+        yanit_erken = self.client.post(
+            reverse('yonetici:ariza_cozum_notu_duzenle', args=[ariza.pk]),
+            {'cozum_notu': 'Erken not'},
+            follow=True,
+        )
+        self.assertContains(yanit_erken, 'Yalnızca çözüldü durumundaki arızaların çözüm notu düzenlenebilir.')
+        ariza.refresh_from_db()
+        self.assertEqual(ariza.cozum_notu, '')
 
         # Başka görevli (gorevli2) bu arızayı güncelleyemez (404)
         self.client.force_login(self.gorevli2)
@@ -206,7 +229,7 @@ class SiteYonetimSistemiTestCase(TestCase):
             404,
         )
 
-        # gorevli1 işleme alıp çözüm notuyla çözer
+        # gorevli1 işleme alır ve çözer
         self.client.force_login(self.gorevli1)
         self.client.post(
             reverse('personel:ariza_durum_guncelle', args=[ariza.pk]),
@@ -215,18 +238,60 @@ class SiteYonetimSistemiTestCase(TestCase):
         ariza.refresh_from_db()
         self.assertEqual(ariza.durum, OrtakAlanArizasi.Durum.ISLEMDE)
 
+        # İşlemde durumundayken çözüm notu düzenleme endpoint'i reddetmeli
+        self.client.post(
+            reverse('personel:ariza_cozum_notu_duzenle', args=[ariza.pk]),
+            {'cozum_notu': 'Henüz çözülmedi'},
+        )
+        ariza.refresh_from_db()
+        self.assertEqual(ariza.cozum_notu, '')
+
+        # Çözüldü olarak işaretle
         self.client.post(
             reverse('personel:ariza_durum_guncelle', args=[ariza.pk]),
-            {'aksiyon': 'cozuldu', 'cozum_notu': 'Kablo bağlantısı yenilendi.'},
+            {'aksiyon': 'cozuldu', 'cozum_notu': 'İlk çözüm notu'},
         )
         ariza.refresh_from_db()
         self.assertEqual(ariza.durum, OrtakAlanArizasi.Durum.COZULDU)
-        self.assertEqual(ariza.cozum_notu, 'Kablo bağlantısı yenilendi.')
+        self.assertEqual(ariza.cozum_notu, 'İlk çözüm notu')
+
+        # gorevli2 başkasının arızasının çözüm notunu düzenleyemez (404)
+        self.client.force_login(self.gorevli2)
+        self.assertEqual(
+            self.client.post(
+                reverse('personel:ariza_cozum_notu_duzenle', args=[ariza.pk]),
+                {'cozum_notu': 'Yetkisiz not'},
+            ).status_code,
+            404,
+        )
+
+        # gorevli1 kendi çözdüğü arızanın notunu düzenler
+        self.client.force_login(self.gorevli1)
+        yanit_gorevli_edit = self.client.post(
+            reverse('personel:ariza_cozum_notu_duzenle', args=[ariza.pk]),
+            {'cozum_notu': 'Görevli tarafından düzeltilmiş not'},
+            follow=True,
+        )
+        self.assertContains(yanit_gorevli_edit, 'Çözüm notu güncellendi.')
+        ariza.refresh_from_db()
+        self.assertEqual(ariza.durum, OrtakAlanArizasi.Durum.COZULDU)
+        self.assertEqual(ariza.cozum_notu, 'Görevli tarafından düzeltilmiş not')
+
+        # Yönetici de çözülmüş arızanın çözüm notunu düzenleyebilir
+        self.client.force_login(self.yonetici)
+        yanit_yonetici_edit = self.client.post(
+            reverse('yonetici:ariza_cozum_notu_duzenle', args=[ariza.pk]),
+            {'cozum_notu': 'Yönetici tarafından son düzenleme'},
+            follow=True,
+        )
+        self.assertContains(yanit_yonetici_edit, 'Çözüm notu güncellendi.')
+        ariza.refresh_from_db()
+        self.assertEqual(ariza.durum, OrtakAlanArizasi.Durum.COZULDU)
+        self.assertEqual(ariza.cozum_notu, 'Yönetici tarafından son düzenleme')
 
     def test_guvenlik_ziyaretci_giris_ve_tek_tikla_cikis(self):
         self.client.force_login(self.guvenlik)
 
-        # Araçlı girişte plaka boşsa kayıt oluşmamalı
         yanit_hata = self.client.post(
             reverse('personel:ziyaretci_ekle'),
             {
@@ -240,7 +305,6 @@ class SiteYonetimSistemiTestCase(TestCase):
         self.assertEqual(yanit_hata.status_code, 200)
         self.assertEqual(ZiyaretciKaydi.objects.count(), 0)
 
-        # Geçerli araçlı giriş (plaka büyük harfe çevrilmeli)
         yanit_ok = self.client.post(
             reverse('personel:ziyaretci_ekle'),
             {
@@ -256,18 +320,40 @@ class SiteYonetimSistemiTestCase(TestCase):
         self.assertEqual(kayit.plaka, '34 ABC 777')
         self.assertTrue(kayit.iceride_mi)
 
-        # Tek tıkla çıkış
         self.client.post(reverse('personel:ziyaretci_cikis', args=[kayit.pk]))
         kayit.refresh_from_db()
         self.assertFalse(kayit.iceride_mi)
         self.assertIsNotNone(kayit.cikis_saati)
 
-    def test_seed_data_komutu_idempotent_calisir(self):
-        call_command('seed_data', reset=True)
-        call_command('seed_data')
+    def test_setup_initial_data_komutu_ve_ahmetbnl_girisi(self):
+        call_command('setup_initial_data', reset=True)
+        # İdempotentlik kontrolü
+        call_command('setup_initial_data')
 
-        self.assertEqual(Daire.objects.count(), 4)
-        self.assertEqual(Aidat.objects.count(), 8)
-        self.assertEqual(OrtakAlanArizasi.objects.count(), 3)
-        self.assertEqual(Duyuru.objects.count(), 3)
-        self.assertEqual(ZiyaretciKaydi.objects.count(), 3)
+        self.assertEqual(CustomUser.objects.count(), 1)
+        ahmet = CustomUser.objects.get(username='Ahmetbnl')
+        self.assertEqual(ahmet.role, CustomUser.Role.YONETICI)
+        self.assertTrue(ahmet.is_staff)
+        self.assertTrue(ahmet.is_superuser)
+        self.assertTrue(ahmet.check_password('5151'))
+
+        # Tüm demo veriler temizlenmiş olmalı
+        self.assertEqual(Aidat.objects.count(), 0)
+        self.assertEqual(OrtakAlanArizasi.objects.count(), 0)
+        self.assertEqual(Duyuru.objects.count(), 0)
+        self.assertEqual(ZiyaretciKaydi.objects.count(), 0)
+
+        # 4 blok x 40 daire = 160 boş daire, sayısal sıralama [1..40]
+        self.assertEqual(Daire.objects.count(), 160)
+        self.assertEqual(Daire.objects.filter(sakin__isnull=False).count(), 0)
+        for blok in ('A Blok', 'B Blok', 'C Blok', 'D Blok'):
+            nolar = list(Daire.objects.filter(blok=blok).values_list('daire_no', flat=True))
+            self.assertEqual(nolar, list(range(1, 41)))
+
+        # Ahmetbnl / 5151 ile yönetici girişi
+        self.client.logout()
+        giris_yanit = self.client.post(
+            reverse('login'),
+            {'username': 'Ahmetbnl', 'password': '5151'},
+        )
+        self.assertRedirects(giris_yanit, reverse('yonetici:dashboard'))

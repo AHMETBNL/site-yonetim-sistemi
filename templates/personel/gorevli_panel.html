@@ -54,8 +54,21 @@
                 <div>
                     {% if ariza.durum == 'cozuldu' %}
                         <div class="alert alert-success py-2 px-3 small mb-0">
-                            <strong><i class="bi bi-check-circle-fill"></i> Çözüm Notu:</strong>
-                            {{ ariza.cozum_notu|default:"Not girilmeden çözüldü olarak işaretlendi." }}
+                            <div class="mb-2">
+                                <strong><i class="bi bi-check-circle-fill"></i> Çözüm Notu:</strong>
+                                {{ ariza.cozum_notu|default:"Not girilmeden çözüldü olarak işaretlendi." }}
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-outline-dark btn-sm w-100"
+                                data-bs-toggle="modal"
+                                data-bs-target="#cozumNotuModal"
+                                data-edit-url="{% url 'personel:ariza_cozum_notu_duzenle' ariza.pk %}"
+                                data-ariza-baslik="{{ ariza.get_kategori_display }} — {{ ariza.konum_detay }}"
+                                data-cozum-notu="{{ ariza.cozum_notu }}"
+                            >
+                                <i class="bi bi-pencil-square"></i> Çözüm Notunu Düzenle
+                            </button>
                         </div>
                     {% else %}
                         {% if ariza.durum == 'yeni' %}
@@ -91,7 +104,7 @@
                 </div>
             </div>
         </div>
-    {% empty %}
+        {% empty %}
         <div class="col-12">
             <div class="app-card p-4 text-center text-muted">
                 {% if durum_filtre %}
@@ -102,5 +115,34 @@
             </div>
         </div>
     {% endfor %}
+</div>
+
+<!-- Çözüm Notu Düzenleme Modalı -->
+<div class="modal fade" id="cozumNotuModal" tabindex="-1" aria-labelledby="cozumNotuModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" id="cozumNotuForm" action="">
+                {% csrf_token %}
+                <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                <div class="modal-header bg-slate text-white">
+                    <h2 class="modal-title h6 fw-bold mb-0" id="cozumNotuModalLabel">
+                        <i class="bi bi-pencil-square me-1"></i> Çözüm Notunu Düzenle
+                    </h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="small text-muted mb-2" id="modalArizaBaslik"></div>
+                    <label for="modalCozumNotu" class="form-label small fw-semibold">Çözüm Notu</label>
+                    <textarea id="modalCozumNotu" name="cozum_notu" rows="4" class="form-control" placeholder="Yapılan işlem ve çözüm detayını yazın..."></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-emerald">
+                        <i class="bi bi-check2-circle"></i> Kaydet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 {% endblock %}

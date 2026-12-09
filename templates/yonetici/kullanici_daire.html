@@ -67,8 +67,20 @@
                         {{ kullanici_form.password }}
                     </div>
                     <div class="col-12" id="kullanici-daire-group">
-                        <label for="{{ kullanici_form.daire.id_for_label }}" class="form-label small fw-semibold">Daire Ataması (Site Sakini İse)</label>
-                        {{ kullanici_form.daire }}
+                        <label class="form-label small fw-semibold">Daire Ataması (Site Sakini İse)</label>
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-4">
+                                <select class="form-select" id="kullanici-blok-filter" data-block-filter-target="#id_daire" aria-label="Daire Seçimi Blok Filtresi">
+                                    <option value="">Tüm Bloklar</option>
+                                    {% for b in bloklar %}
+                                        <option value="{{ b }}">{{ b }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-8">
+                                {{ kullanici_form.daire }}
+                            </div>
+                        </div>
                     </div>
                     <div class="col-12">
                         <button type="submit" class="btn btn-emerald w-100">
@@ -83,8 +95,22 @@
 
 <!-- Daireler Listesi ve Sakin Ataması -->
 <div class="app-card p-3 p-lg-4 mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h6 fw-bold mb-0">Kayıtlı Daireler ({{ daireler|length }})</h2>
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">
+                Kayıtlı Daireler ({{ daireler|length }}{% if blok_filtre %} / {{ toplam_daire_sayisi }}{% endif %})
+            </h2>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <a href="{% url 'yonetici:kullanici_daire_list' %}{% if rol_filtre %}?rol={{ rol_filtre }}{% endif %}" class="btn btn-sm {% if not blok_filtre %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
+                Tümü
+            </a>
+            {% for b in bloklar %}
+                <a href="?blok={{ b|urlencode }}{% if rol_filtre %}&rol={{ rol_filtre|urlencode }}{% endif %}" class="btn btn-sm {% if blok_filtre == b %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
+                    {{ b }}
+                </a>
+            {% endfor %}
+        </div>
     </div>
 
     <!-- Masaüstü Tablo -->
@@ -113,6 +139,7 @@
                         <td>
                             <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex gap-2">
                                 {% csrf_token %}
+                                <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
                                 <select name="sakin_id" class="form-select form-select-sm">
                                     <option value="">— Boş Daire —</option>
                                     {% for sakin in sakinler %}
@@ -148,6 +175,7 @@
                 </div>
                 <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex flex-column gap-2">
                     {% csrf_token %}
+                    <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
                     <select name="sakin_id" class="form-select">
                         <option value="">— Boş Daire —</option>
                         {% for sakin in sakinler %}
