@@ -17,6 +17,7 @@ urlpatterns = [
     path('yonetici/', include('yonetim.urls_yonetici')),
     path('sakin/', include('yonetim.urls_sakin')),
     path('personel/', include('yonetim.urls_personel')),
+    path('api/', include('api.urls')),
     path('admin/', admin.site.urls),
 ]
 
