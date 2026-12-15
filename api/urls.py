@@ -9,6 +9,8 @@ from api.views.gorevli import (
 )
 from api.views.guvenlik import (
     GuvenlikDaireListAPIView,
+    GuvenlikPlakaDeleteAPIView,
+    GuvenlikPlakaListCreateAPIView,
     GuvenlikZiyaretciCikisAPIView,
     GuvenlikZiyaretciListCreateAPIView,
 )
@@ -17,18 +19,23 @@ from api.views.sakin import (
     SakinArizaListCreateAPIView,
     SakinDuyuruListAPIView,
     SakinOzetAPIView,
+    SakinPlakaListAPIView,
 )
 from api.views.yonetici import (
     YoneticiAidatListCreateAPIView,
     YoneticiAidatOdemeDurumuAPIView,
+    YoneticiAidatPdfAPIView,
     YoneticiArizaAtaAPIView,
     YoneticiArizaListAPIView,
     YoneticiArizaNotDuzenleAPIView,
     YoneticiDaireListCreateAPIView,
     YoneticiDashboardAPIView,
     YoneticiDuyuruDetailAPIView,
+    YoneticiDuyuruDurumAPIView,
     YoneticiDuyuruListCreateAPIView,
     YoneticiKullaniciListCreateAPIView,
+    YoneticiPlakaDeleteAPIView,
+    YoneticiPlakaListCreateAPIView,
     YoneticiZiyaretciListAPIView,
 )
 
@@ -44,6 +51,7 @@ urlpatterns = [
     path('yonetici/daireler/', YoneticiDaireListCreateAPIView.as_view(), name='yonetici-daireler'),
     path('yonetici/kullanicilar/', YoneticiKullaniciListCreateAPIView.as_view(), name='yonetici-kullanicilar'),
     path('yonetici/aidatlar/', YoneticiAidatListCreateAPIView.as_view(), name='yonetici-aidatlar'),
+    path('yonetici/aidatlar/pdf/', YoneticiAidatPdfAPIView.as_view(), name='yonetici-aidat-pdf'),
     path(
         'yonetici/aidatlar/<int:pk>/odeme-durumu/',
         YoneticiAidatOdemeDurumuAPIView.as_view(),
@@ -62,12 +70,20 @@ urlpatterns = [
         YoneticiDuyuruDetailAPIView.as_view(),
         name='yonetici-duyuru-detay',
     ),
+    path(
+        'yonetici/duyurular/<int:pk>/durum/',
+        YoneticiDuyuruDurumAPIView.as_view(),
+        name='yonetici-duyuru-durum',
+    ),
     path('yonetici/ziyaretciler/', YoneticiZiyaretciListAPIView.as_view(), name='yonetici-ziyaretciler'),
+    path('yonetici/plakalar/', YoneticiPlakaListCreateAPIView.as_view(), name='yonetici-plakalar'),
+    path('yonetici/plakalar/<int:pk>/', YoneticiPlakaDeleteAPIView.as_view(), name='yonetici-plaka-sil'),
     # Site Sakini
     path('sakin/ozet/', SakinOzetAPIView.as_view(), name='sakin-ozet'),
     path('sakin/aidatlar/', SakinAidatListAPIView.as_view(), name='sakin-aidatlar'),
     path('sakin/arizalar/', SakinArizaListCreateAPIView.as_view(), name='sakin-arizalar'),
     path('sakin/duyurular/', SakinDuyuruListAPIView.as_view(), name='sakin-duyurular'),
+    path('sakin/plakalar/', SakinPlakaListAPIView.as_view(), name='sakin-plakalar'),
     # Apartman Görevlisi
     path('gorevli/arizalar/', GorevliArizaListAPIView.as_view(), name='gorevli-arizalar'),
     path(
@@ -88,4 +104,6 @@ urlpatterns = [
         GuvenlikZiyaretciCikisAPIView.as_view(),
         name='guvenlik-ziyaretci-cikis',
     ),
+    path('guvenlik/plakalar/', GuvenlikPlakaListCreateAPIView.as_view(), name='guvenlik-plakalar'),
+    path('guvenlik/plakalar/<int:pk>/', GuvenlikPlakaDeleteAPIView.as_view(), name='guvenlik-plaka-sil'),
 ]

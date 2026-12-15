@@ -7,7 +7,7 @@ from django.shortcuts import redirect, render
 from accounts.decorators import role_required
 from accounts.models import CustomUser
 from yonetim.forms import ArizaBildirimForm
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka
 
 
 @role_required(CustomUser.Role.SAKIN)
@@ -21,10 +21,16 @@ def dashboard(request):
     odenmemis_toplam = (
         odenmemis_aidatlar.aggregate(toplam=Sum('tutar'))['toplam'] or Decimal('0.00')
     )
-    son_duyuru = Duyuru.objects.select_related('olusturan').first()
+    son_duyuru = (
+        Duyuru.objects.filter(aktif_mi=True)
+        .select_related('olusturan')
+        .order_by('-yayin_tarihi')
+        .first()
+    )
     son_arizalar = OrtakAlanArizasi.objects.filter(
         bildiren_kullanici=request.user
     ).select_related('daire', 'atanan_gorevli')[:4]
+    plakalar = SakinPlaka.objects.filter(sakin=request.user).order_by('id')
 
     return render(
         request,
@@ -36,6 +42,7 @@ def dashboard(request):
             'odenmemis_aidatlar': odenmemis_aidatlar[:3],
             'son_duyuru': son_duyuru,
             'son_arizalar': son_arizalar,
+            'plakalar': plakalar,
         },
     )
 
@@ -115,8 +122,12 @@ def arizalar(request):
 
 @role_required(CustomUser.Role.SAKIN)
 def duyurular(request):
-    """Yayınlanan tüm duyuruların kronolojik listesi."""
-    duyuru_listesi = Duyuru.objects.select_related('olusturan').all()
+    """Yayınlanan aktif duyuruların güncel tarihe göre sıralı listesi."""
+    duyuru_listesi = (
+        Duyuru.objects.filter(aktif_mi=True)
+        .select_related('olusturan')
+        .order_by('-yayin_tarihi')
+    )
     return render(
         request,
         'sakin/duyurular.html',

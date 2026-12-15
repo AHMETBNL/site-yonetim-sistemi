@@ -39,35 +39,62 @@
         </div>
     </div>
 
-    <!-- Yayınlanan Duyurular -->
+    <!-- Yayınlanan ve Pasif Duyurular -->
     <div class="col-12 col-lg-7">
         <div class="app-card p-3 p-lg-4">
-            <h2 class="h6 fw-bold mb-3">Yayınlanan Duyurular ({{ duyurular|length }})</h2>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">Duyurular ({{ duyurular|length }})</h2>
+                <div class="d-flex gap-2">
+                    <span class="badge-status badge-odendi"><i class="bi bi-broadcast"></i> {{ aktif_sayisi }} Yayında</span>
+                    <span class="badge-status badge-slate-soft"><i class="bi bi-pause-circle"></i> {{ pasif_sayisi }} Pasif</span>
+                </div>
+            </div>
 
             {% for duyuru in duyurular %}
-                <div class="mobile-record-card">
+                <div class="mobile-record-card {% if not duyuru.aktif_mi %}bg-light opacity-75{% endif %}">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <h3 class="h6 fw-bold mb-0">{{ duyuru.baslik }}</h3>
-                        {% if duyuru.onem_derecesi == 'acil' %}
-                            <span class="badge-status badge-acil">Acil</span>
-                        {% elif duyuru.onem_derecesi == 'onemli' %}
-                            <span class="badge-status badge-onemli">Önemli</span>
-                        {% else %}
-                            <span class="badge-status badge-normal-soft">Normal</span>
-                        {% endif %}
+                        <div class="d-flex flex-wrap justify-content-end gap-1">
+                            {% if duyuru.aktif_mi %}
+                                <span class="badge-status badge-odendi"><i class="bi bi-broadcast"></i> Yayında</span>
+                            {% else %}
+                                <span class="badge-status badge-slate-soft"><i class="bi bi-pause-circle"></i> Pasif</span>
+                            {% endif %}
+                            {% if duyuru.onem_derecesi == 'acil' %}
+                                <span class="badge-status badge-acil">Acil</span>
+                            {% elif duyuru.onem_derecesi == 'onemli' %}
+                                <span class="badge-status badge-onemli">Önemli</span>
+                            {% else %}
+                                <span class="badge-status badge-normal-soft">Normal</span>
+                            {% endif %}
+                        </div>
                     </div>
                     <p class="small text-secondary mb-2">{{ duyuru.icerik|linebreaksbr }}</p>
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-2 border-top">
                         <small class="text-muted">
                             {{ duyuru.yayin_tarihi|date:"d.m.Y H:i" }} &bull; {{ duyuru.olusturan.ad_soyad|default:"Yönetim" }}
                         </small>
-                        <div class="d-flex gap-2">
-                            <a href="{% url 'yonetici:duyuru_duzenle' duyuru.pk %}" class="btn btn-outline-dark btn-sm flex-fill">
+                        <div class="d-flex flex-wrap gap-2">
+                            <form method="post" action="{% url 'yonetici:duyuru_durum_degistir' duyuru.pk %}">
+                                {% csrf_token %}
+                                {% if duyuru.aktif_mi %}
+                                    <input type="hidden" name="aksiyon" value="pasife_al">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                        <i class="bi bi-pause-circle"></i> Pasife Al
+                                    </button>
+                                {% else %}
+                                    <input type="hidden" name="aksiyon" value="tekrar_yayinla">
+                                    <button type="submit" class="btn btn-emerald btn-sm" style="min-height: 31px;">
+                                        <i class="bi bi-arrow-repeat"></i> Tekrar Yayınla
+                                    </button>
+                                {% endif %}
+                            </form>
+                            <a href="{% url 'yonetici:duyuru_duzenle' duyuru.pk %}" class="btn btn-outline-dark btn-sm">
                                 <i class="bi bi-pencil"></i> Düzenle
                             </a>
-                            <form method="post" action="{% url 'yonetici:duyuru_sil' duyuru.pk %}" class="flex-fill" onsubmit="return confirm('Bu duyuruyu silmek istediğinize emin misiniz?');">
+                            <form method="post" action="{% url 'yonetici:duyuru_sil' duyuru.pk %}" onsubmit="return confirm('Bu duyuruyu silmek istediğinize emin misiniz?');">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
                                     <i class="bi bi-trash"></i> Sil
                                 </button>
                             </form>
@@ -75,7 +102,7 @@
                     </div>
                 </div>
             {% empty %}
-                <p class="text-muted small mb-0">Henüz yayınlanmış duyuru bulunmuyor.</p>
+                <p class="text-muted small mb-0">Henüz duyuru bulunmuyor.</p>
             {% endfor %}
         </div>
     </div>

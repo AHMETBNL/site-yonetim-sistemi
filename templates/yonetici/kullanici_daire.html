@@ -132,6 +132,13 @@
                         <td>
                             {% if daire.sakin %}
                                 <span class="badge-status badge-odendi">{{ daire.sakin.ad_soyad }}</span>
+                                {% if daire.sakin.plakalar.all %}
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        {% for p in daire.sakin.plakalar.all %}
+                                            <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
                             {% else %}
                                 <span class="badge-status badge-slate-soft">Boş Daire</span>
                             {% endif %}
@@ -173,6 +180,13 @@
                         <span class="badge-status badge-slate-soft">Boş</span>
                     {% endif %}
                 </div>
+                {% if daire.sakin and daire.sakin.plakalar.all %}
+                    <div class="d-flex flex-wrap gap-1 mb-2">
+                        {% for p in daire.sakin.plakalar.all %}
+                            <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                        {% endfor %}
+                    </div>
+                {% endif %}
                 <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex flex-column gap-2">
                     {% csrf_token %}
                     <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
@@ -219,6 +233,7 @@
                     <th>Rol</th>
                     <th>Telefon</th>
                     <th>Daire</th>
+                    <th>Araç Plakaları</th>
                 </tr>
             </thead>
             <tbody>
@@ -234,6 +249,17 @@
                             {% empty %}
                                 <span class="text-muted small">—</span>
                             {% endfor %}
+                        </td>
+                        <td>
+                            {% if k.role == 'sakin' and k.plakalar.all %}
+                                <div class="d-flex flex-wrap gap-1">
+                                    {% for p in k.plakalar.all %}
+                                        <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <span class="text-muted small">—</span>
+                            {% endif %}
                         </td>
                     </tr>
                 {% endfor %}
@@ -257,6 +283,13 @@
                         <div class="mt-1">
                             {% for d in k.daireler.all %}
                                 <span class="badge bg-light text-dark border">{{ d }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if k.role == 'sakin' and k.plakalar.all %}
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            {% for p in k.plakalar.all %}
+                                <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
                             {% endfor %}
                         </div>
                     {% endif %}

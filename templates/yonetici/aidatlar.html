@@ -85,19 +85,24 @@
 
 <!-- Filtreleme -->
 <div class="app-card p-3 p-lg-4 mb-3">
-    <div class="d-flex flex-wrap gap-2 mb-3">
-        <a href="{% url 'yonetici:aidat_list' %}{% if donem_filtre or durum_filtre %}?donem={{ donem_filtre|urlencode }}&durum={{ durum_filtre|urlencode }}{% endif %}" class="btn btn-sm {% if not blok_filtre %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
-            Tümü
-        </a>
-        {% for b in bloklar %}
-            <a href="?blok={{ b|urlencode }}{% if donem_filtre %}&donem={{ donem_filtre|urlencode }}{% endif %}{% if durum_filtre %}&durum={{ durum_filtre|urlencode }}{% endif %}" class="btn btn-sm {% if blok_filtre == b %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
-                {{ b }}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'yonetici:aidat_list' %}{% if donem_filtre or durum_filtre or arama %}?donem={{ donem_filtre|urlencode }}&durum={{ durum_filtre|urlencode }}{% if arama %}&q={{ arama|urlencode }}{% endif %}{% endif %}" class="btn btn-sm {% if not blok_filtre %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
+                Tümü
             </a>
-        {% endfor %}
+            {% for b in bloklar %}
+                <a href="?blok={{ b|urlencode }}{% if donem_filtre %}&donem={{ donem_filtre|urlencode }}{% endif %}{% if durum_filtre %}&durum={{ durum_filtre|urlencode }}{% endif %}{% if arama %}&q={{ arama|urlencode }}{% endif %}" class="btn btn-sm {% if blok_filtre == b %}btn-slate{% else %}btn-outline-dark{% endif %}" style="min-height: 36px;">
+                    {{ b }}
+                </a>
+            {% endfor %}
+        </div>
+        <a href="{% url 'yonetici:aidat_pdf' %}{% if request.META.QUERY_STRING %}?{{ request.META.QUERY_STRING }}{% endif %}" class="btn btn-outline-danger btn-sm btn-touch" style="min-height: 38px;">
+            <i class="bi bi-file-earmark-pdf-fill"></i> PDF İndir
+        </a>
     </div>
 
     <form method="get" class="row g-2 align-items-end">
-        <div class="col-12 col-md-2">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Blok</label>
             <select name="blok" class="form-select">
                 <option value="">Tümü</option>
@@ -106,7 +111,7 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-12 col-md-3">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Daireye Göre</label>
             <select name="daire" class="form-select">
                 <option value="">Tüm Daireler</option>
@@ -115,7 +120,7 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-12 col-md-3">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Döneme Göre</label>
             <select name="donem" class="form-select">
                 <option value="">Tüm Dönemler</option>
@@ -124,7 +129,7 @@
                 {% endfor %}
             </select>
         </div>
-        <div class="col-12 col-md-2">
+        <div class="col-6 col-md-2">
             <label class="form-label small fw-semibold">Ödeme Durumu</label>
             <select name="durum" class="form-select">
                 <option value="">Tümü</option>
@@ -132,9 +137,13 @@
                 <option value="odenmedi" {% if durum_filtre == 'odenmedi' %}selected{% endif %}>Ödenmedi</option>
             </select>
         </div>
+        <div class="col-12 col-md-2">
+            <label class="form-label small fw-semibold">Arama</label>
+            <input type="text" name="q" value="{{ arama }}" class="form-control" placeholder="Sakin / Dönem...">
+        </div>
         <div class="col-12 col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-slate w-100">Filtrele</button>
-            {% if blok_filtre or daire_filtre or donem_filtre or durum_filtre %}
+            {% if blok_filtre or daire_filtre or donem_filtre or durum_filtre or arama %}
                 <a href="{% url 'yonetici:aidat_list' %}" class="btn btn-outline-secondary btn-touch" title="Sıfırla">
                     <i class="bi bi-x-lg"></i>
                 </a>
@@ -142,9 +151,12 @@
         </div>
     </form>
 
-    <div class="d-flex flex-wrap gap-3 mt-3 pt-3 border-top small">
-        <span>Listelenen Toplam: <strong>{{ toplam_tutar|floatformat:2 }} ₺</strong></span>
-        <span>Ödenmemiş Toplam: <strong class="text-danger">{{ odenmemis_tutar|floatformat:2 }} ₺</strong></span>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 pt-3 border-top small">
+        <div class="d-flex flex-wrap gap-3">
+            <span>Listelenen Toplam: <strong>{{ toplam_tutar|floatformat:2 }} ₺</strong></span>
+            <span>Ödenmemiş Toplam: <strong class="text-danger">{{ odenmemis_tutar|floatformat:2 }} ₺</strong></span>
+        </div>
+        <span class="text-muted">Toplam {{ aidatlar|length }} kayıt listeleniyor</span>
     </div>
 </div>
 

@@ -168,6 +168,7 @@ class Duyuru(models.Model):
         verbose_name='Oluşturan',
     )
     yayin_tarihi = models.DateTimeField('Yayın Tarihi', default=timezone.now)
+    aktif_mi = models.BooleanField('Aktif mi?', default=True, db_index=True)
 
     class Meta:
         verbose_name = 'Duyuru'
@@ -175,7 +176,8 @@ class Duyuru(models.Model):
         ordering = ['-yayin_tarihi']
 
     def __str__(self):
-        return f'{self.baslik} ({self.get_onem_derecesi_display()})'
+        durum = 'Yayında' if self.aktif_mi else 'Pasif'
+        return f'{self.baslik} ({self.get_onem_derecesi_display()} - {durum})'
 
 
 class ZiyaretciKaydi(models.Model):
@@ -234,3 +236,43 @@ class ZiyaretciKaydi(models.Model):
     def __str__(self):
         plaka_bilgisi = f' [{self.plaka}]' if self.plaka else ''
         return f'{self.ad_soyad}{plaka_bilgisi} -> {self.daire}'
+
+
+class SakinPlaka(models.Model):
+    """Site sakinlerine ait kayıtlı araç plakaları (1:N normalize tablo)."""
+
+    sakin = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='plakalar',
+        limit_choices_to={'role': 'sakin'},
+        verbose_name='Site Sakini',
+    )
+    plaka = models.CharField('Plaka', max_length=20, unique=True, db_index=True)
+    arac_bilgisi = models.CharField(
+        'Araç Marka/Model (Opsiyonel)',
+        max_length=100,
+        blank=True,
+    )
+    kaydeden_guvenlik = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='kaydettigi_plakalar',
+        verbose_name='Kaydeden Personel',
+    )
+    olusturma_tarihi = models.DateTimeField('Oluşturma Tarihi', auto_now_add=True)
+
+    class Meta:
+        db_table = 'yonetim_sakinplaka'
+        verbose_name = 'Site Sakini Plakası'
+        verbose_name_plural = 'Site Sakini Plakaları'
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        self.plaka = (self.plaka or '').strip().upper()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'#{self.id} {self.plaka} ({self.sakin.ad_soyad})'

@@ -18,7 +18,8 @@ from yonetim.forms import (
     TekliAidatForm,
     TopluAidatForm,
 )
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKaydi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
+from yonetim.pdf_utils import build_aidat_pdf_response, filter_aidat_queryset
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -40,7 +41,7 @@ def dashboard(request):
     acik_ariza_sayisi = OrtakAlanArizasi.objects.exclude(
         durum=OrtakAlanArizasi.Durum.COZULDU
     ).count()
-    aktif_duyuru_sayisi = Duyuru.objects.count()
+    aktif_duyuru_sayisi = Duyuru.objects.filter(aktif_mi=True).count()
     icerideki_ziyaretci_sayisi = ZiyaretciKaydi.objects.filter(
         cikis_saati__isnull=True
     ).count()
@@ -78,11 +79,11 @@ def kullanici_daire_list(request):
     rol_filtre = request.GET.get('rol', '').strip()
     blok_filtre = request.GET.get('blok', '').strip()
 
-    daireler = Daire.objects.select_related('sakin').order_by('blok', 'daire_no')
+    daireler = Daire.objects.select_related('sakin').prefetch_related('sakin__plakalar').order_by('blok', 'daire_no')
     if blok_filtre:
         daireler = daireler.filter(blok=blok_filtre)
 
-    kullanicilar = CustomUser.objects.prefetch_related('daireler').all()
+    kullanicilar = CustomUser.objects.prefetch_related('daireler', 'plakalar').all()
     if rol_filtre:
         kullanicilar = kullanicilar.filter(role=rol_filtre)
 
@@ -177,20 +178,9 @@ def aidat_list(request):
     daire_filtre = request.GET.get('daire', '').strip()
     donem_filtre = request.GET.get('donem', '').strip()
     durum_filtre = request.GET.get('durum', '').strip()
+    arama = request.GET.get('q', request.GET.get('search', '')).strip()
 
-    aidatlar = Aidat.objects.select_related('daire', 'daire__sakin').order_by(
-        '-olusturma_tarihi', 'daire__blok', 'daire__daire_no'
-    )
-    if blok_filtre:
-        aidatlar = aidatlar.filter(daire__blok=blok_filtre)
-    if daire_filtre:
-        aidatlar = aidatlar.filter(daire_id=daire_filtre)
-    if donem_filtre:
-        aidatlar = aidatlar.filter(donem=donem_filtre)
-    if durum_filtre == 'odendi':
-        aidatlar = aidatlar.filter(odendi_mi=True)
-    elif durum_filtre == 'odenmedi':
-        aidatlar = aidatlar.filter(odendi_mi=False)
+    aidatlar, _ = filter_aidat_queryset(request.GET)
 
     donemler = (
         Aidat.objects.values_list('donem', flat=True).distinct().order_by('-donem')
@@ -222,12 +212,19 @@ def aidat_list(request):
             'daire_filtre': daire_filtre,
             'donem_filtre': donem_filtre,
             'durum_filtre': durum_filtre,
+            'arama': arama,
             'toplam_tutar': toplam_tutar,
             'odenmemis_tutar': odenmemis_tutar,
             'toplu_form': TopluAidatForm(),
             'tekli_form': TekliAidatForm(),
         },
     )
+
+
+@role_required(CustomUser.Role.YONETICI)
+def aidat_pdf(request):
+    """Aktif filtrelere göre Aidat Durum Raporu PDF dosyası indirir."""
+    return build_aidat_pdf_response(request.GET)
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -423,15 +420,41 @@ def duyuru_list(request):
     else:
         form = DuyuruForm()
 
-    duyurular = Duyuru.objects.select_related('olusturan').all()
+    duyurular = list(Duyuru.objects.select_related('olusturan').order_by('-yayin_tarihi'))
+    aktif_sayisi = sum(1 for d in duyurular if d.aktif_mi)
+    pasif_sayisi = len(duyurular) - aktif_sayisi
     return render(
         request,
         'yonetici/duyurular.html',
         {
             'form': form,
             'duyurular': duyurular,
+            'aktif_sayisi': aktif_sayisi,
+            'pasif_sayisi': pasif_sayisi,
         },
     )
+
+
+@role_required(CustomUser.Role.YONETICI)
+@require_POST
+def duyuru_durum_degistir(request, pk):
+    """Duyuruyu pasife alır veya güncel tarihle tekrar yayınlar."""
+    duyuru = get_object_or_404(Duyuru, pk=pk)
+    aksiyon = request.POST.get('aksiyon', '').strip()
+
+    if aksiyon == 'pasife_al' or (not aksiyon and duyuru.aktif_mi):
+        duyuru.aktif_mi = False
+        duyuru.save(update_fields=['aktif_mi'])
+        messages.info(request, f'"{duyuru.baslik}" duyurusu pasife alındı.')
+    else:
+        duyuru.aktif_mi = True
+        duyuru.yayin_tarihi = timezone.now()
+        duyuru.save(update_fields=['aktif_mi', 'yayin_tarihi'])
+        messages.success(
+            request,
+            f'"{duyuru.baslik}" duyurusu güncel tarihle tekrar yayınlandı.',
+        )
+    return redirect('yonetici:duyuru_list')
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -495,6 +518,16 @@ def guvenlik_kayitlari(request):
     elif durum_filtre == 'cikis_yapti':
         kayitlar = kayitlar.filter(cikis_saati__isnull=False)
 
+    kayit_list = list(kayitlar)
+    plakalar_temiz = [k.plaka for k in kayit_list if k.plaka]
+    kayitli_plaka_set = (
+        set(SakinPlaka.objects.filter(plaka__in=plakalar_temiz).values_list('plaka', flat=True))
+        if plakalar_temiz
+        else set()
+    )
+    for k in kayit_list:
+        k.kayitli_sakin_araci = k.giris_tipi == ZiyaretciKaydi.GirisTipi.ARAC and k.plaka in kayitli_plaka_set
+
     daireler = Daire.objects.all()
     iceride_sayisi = ZiyaretciKaydi.objects.filter(cikis_saati__isnull=True).count()
 
@@ -502,7 +535,7 @@ def guvenlik_kayitlari(request):
         request,
         'yonetici/guvenlik_kayitlari.html',
         {
-            'kayitlar': kayitlar,
+            'kayitlar': kayit_list,
             'daireler': daireler,
             'arama': arama,
             'daire_filtre': daire_filtre,

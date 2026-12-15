@@ -80,6 +80,35 @@
     </div>
 </div>
 
+<!-- Kayıtlı Araçlarım / Plakalarım -->
+<div class="app-card p-3 p-lg-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-car-front-fill me-1 text-slate"></i> Kayıtlı Araçlarım / Plakalarım
+        </h2>
+        <span class="badge-status badge-slate-soft">{{ plakalar|length }} Araç</span>
+    </div>
+    {% if plakalar %}
+        <div class="row g-2">
+            {% for p in plakalar %}
+                <div class="col-12 col-sm-6 col-lg-4">
+                    <div class="border rounded-3 p-3 bg-light bg-opacity-50 d-flex justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="plate-pill mb-1">#{{ p.id }} &bull; {{ p.plaka }}</div>
+                            <div class="small text-muted">{{ p.arac_bilgisi|default:"Araç bilgisi girilmemiş" }}</div>
+                        </div>
+                        <span class="badge-status badge-odendi">Kayıtlı</span>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted small mb-0">
+            Henüz hesabınıza tanımlanmış bir araç plakası bulunmuyor. Plaka kaydı için site güvenliğine başvurabilirsiniz.
+        </p>
+    {% endif %}
+</div>
+
 <!-- Büyük Ortak Alan Arızası Bildir Butonu -->
 <div class="app-card p-3 p-lg-4 mb-4 border-start border-4" style="border-left-color: #F59E0B !important;">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">

@@ -13,8 +13,10 @@ from api.serializers import (
     DuyuruSerializer,
     OrtakAlanArizasiSerializer,
     SakinArizaOlusturSerializer,
+    SakinPlakaSerializer,
+    SakinPlakaSimpleSerializer,
 )
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka
 
 
 class SakinOzetAPIView(APIView):
@@ -33,7 +35,13 @@ class SakinOzetAPIView(APIView):
             .exclude(durum=OrtakAlanArizasi.Durum.COZULDU)
             .count()
         )
-        son_duyuru = Duyuru.objects.select_related('olusturan').order_by('-yayin_tarihi').first()
+        son_duyuru = (
+            Duyuru.objects.filter(aktif_mi=True)
+            .select_related('olusturan')
+            .order_by('-yayin_tarihi')
+            .first()
+        )
+        plakalar = SakinPlaka.objects.filter(sakin=request.user).order_by('id')
 
         return Response(
             {
@@ -42,6 +50,7 @@ class SakinOzetAPIView(APIView):
                 'odenmemis_aidat_toplami': str(odenmemis_toplam),
                 'acik_ariza_sayisi': acik_ariza_sayisi,
                 'son_duyuru': DuyuruSerializer(son_duyuru).data if son_duyuru else None,
+                'plakalar': SakinPlakaSimpleSerializer(plakalar, many=True).data,
             },
             status=status.HTTP_200_OK,
         )
@@ -89,5 +98,25 @@ class SakinDuyuruListAPIView(APIView):
     permission_classes = (IsAuthenticated, IsSakin)
 
     def get(self, request):
-        duyurular = Duyuru.objects.select_related('olusturan').order_by('-yayin_tarihi')
+        duyurular = (
+            Duyuru.objects.filter(aktif_mi=True)
+            .select_related('olusturan')
+            .order_by('-yayin_tarihi')
+        )
         return Response(DuyuruSerializer(duyurular, many=True).data, status=status.HTTP_200_OK)
+
+
+class SakinPlakaListAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsSakin)
+
+    def get(self, request):
+        plakalar = (
+            SakinPlaka.objects.filter(sakin=request.user)
+            .select_related('sakin', 'kaydeden_guvenlik')
+            .prefetch_related('sakin__daireler')
+            .order_by('id')
+        )
+        return Response(
+            SakinPlakaSerializer(plakalar, many=True).data,
+            status=status.HTTP_200_OK,
+        )

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -17,10 +18,22 @@ from api.serializers import (
     DuyuruSerializer,
     KullaniciOlusturSerializer,
     OrtakAlanArizasiSerializer,
+    SakinPlakaSerializer,
     ZiyaretciKaydiSerializer,
 )
 from api.utils import normalize_blok_filter
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKaydi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
+from yonetim.pdf_utils import build_aidat_pdf_response, filter_aidat_queryset
+
+
+class BinaryPdfRenderer(BaseRenderer):
+    media_type = 'application/pdf'
+    format = 'pdf'
+    charset = None
+    render_style = 'binary'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return data
 
 
 class YoneticiDashboardAPIView(APIView):
@@ -50,7 +63,7 @@ class YoneticiDashboardAPIView(APIView):
                 'acik_ariza_sayisi': OrtakAlanArizasi.objects.exclude(
                     durum=OrtakAlanArizasi.Durum.COZULDU
                 ).count(),
-                'aktif_duyuru_sayisi': Duyuru.objects.count(),
+                'aktif_duyuru_sayisi': Duyuru.objects.filter(aktif_mi=True).count(),
                 'icerideki_ziyaretci_sayisi': ZiyaretciKaydi.objects.filter(
                     cikis_saati__isnull=True
                 ).count(),
@@ -64,7 +77,11 @@ class YoneticiDaireListCreateAPIView(APIView):
 
     def get(self, request):
         blok = normalize_blok_filter(request.query_params.get('blok', ''))
-        daireler = Daire.objects.select_related('sakin').order_by('blok', 'daire_no')
+        daireler = (
+            Daire.objects.select_related('sakin')
+            .prefetch_related('sakin__plakalar')
+            .order_by('blok', 'daire_no')
+        )
         if blok:
             daireler = daireler.filter(blok=blok)
         return Response(DaireSerializer(daireler, many=True).data, status=status.HTTP_200_OK)
@@ -86,7 +103,9 @@ class YoneticiKullaniciListCreateAPIView(APIView):
             CustomUser.Role.GOREVLI,
             CustomUser.Role.GUVENLIK,
         )
-        kullanicilar = CustomUser.objects.prefetch_related('daireler').filter(role__in=roller)
+        kullanicilar = CustomUser.objects.prefetch_related('daireler', 'plakalar').filter(
+            role__in=roller
+        )
         if rol:
             kullanicilar = kullanicilar.filter(role=rol)
         return Response(
@@ -108,22 +127,7 @@ class YoneticiAidatListCreateAPIView(APIView):
     permission_classes = (IsAuthenticated, IsYonetici)
 
     def get(self, request):
-        blok = normalize_blok_filter(request.query_params.get('blok', ''))
-        donem = request.query_params.get('donem', '').strip()
-        odendi_param = request.query_params.get('odendi_mi', '').strip().lower()
-
-        aidatlar = Aidat.objects.select_related('daire', 'daire__sakin').order_by(
-            '-olusturma_tarihi', 'daire__blok', 'daire__daire_no'
-        )
-        if blok:
-            aidatlar = aidatlar.filter(daire__blok=blok)
-        if donem:
-            aidatlar = aidatlar.filter(donem=donem)
-        if odendi_param in ('true', '1', 'evet'):
-            aidatlar = aidatlar.filter(odendi_mi=True)
-        elif odendi_param in ('false', '0', 'hayir'):
-            aidatlar = aidatlar.filter(odendi_mi=False)
-
+        aidatlar, _ = filter_aidat_queryset(request.query_params)
         return Response(AidatSerializer(aidatlar, many=True).data, status=status.HTTP_200_OK)
 
     def post(self, request):
@@ -213,6 +217,14 @@ class YoneticiAidatOdemeDurumuAPIView(APIView):
         return Response(AidatSerializer(aidat).data, status=status.HTTP_200_OK)
 
 
+class YoneticiAidatPdfAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+    renderer_classes = (BinaryPdfRenderer, JSONRenderer)
+
+    def get(self, request):
+        return build_aidat_pdf_response(request.query_params)
+
+
 class YoneticiArizaListAPIView(APIView):
     permission_classes = (IsAuthenticated, IsYonetici)
 
@@ -299,22 +311,61 @@ class YoneticiDuyuruDetailAPIView(APIView):
 
     def put(self, request, pk):
         duyuru = get_object_or_404(Duyuru, pk=pk)
+        eski_aktif = duyuru.aktif_mi
         serializer = DuyuruSerializer(duyuru, data=request.data)
         serializer.is_valid(raise_exception=True)
         duyuru = serializer.save()
+        if not eski_aktif and duyuru.aktif_mi and 'yayin_tarihi' not in request.data:
+            duyuru.yayin_tarihi = timezone.now()
+            duyuru.save(update_fields=['yayin_tarihi'])
         return Response(DuyuruSerializer(duyuru).data, status=status.HTTP_200_OK)
 
     def patch(self, request, pk):
         duyuru = get_object_or_404(Duyuru, pk=pk)
+        eski_aktif = duyuru.aktif_mi
         serializer = DuyuruSerializer(duyuru, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         duyuru = serializer.save()
+        if not eski_aktif and duyuru.aktif_mi and 'yayin_tarihi' not in request.data:
+            duyuru.yayin_tarihi = timezone.now()
+            duyuru.save(update_fields=['yayin_tarihi'])
         return Response(DuyuruSerializer(duyuru).data, status=status.HTTP_200_OK)
 
     def delete(self, request, pk):
         duyuru = get_object_or_404(Duyuru, pk=pk)
         duyuru.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class YoneticiDuyuruDurumAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+
+    def patch(self, request, pk):
+        duyuru = get_object_or_404(Duyuru, pk=pk)
+        aksiyon = str(request.data.get('aksiyon', '')).strip().lower()
+        aktif_mi_raw = request.data.get('aktif_mi', None)
+
+        if aksiyon == 'pasife_al':
+            hedef_aktif = False
+        elif aksiyon == 'tekrar_yayinla':
+            hedef_aktif = True
+        elif aktif_mi_raw is not None:
+            if isinstance(aktif_mi_raw, bool):
+                hedef_aktif = aktif_mi_raw
+            else:
+                hedef_aktif = str(aktif_mi_raw).strip().lower() in ('true', '1', 'evet')
+        else:
+            hedef_aktif = not duyuru.aktif_mi
+
+        if hedef_aktif:
+            duyuru.aktif_mi = True
+            duyuru.yayin_tarihi = timezone.now()
+            duyuru.save(update_fields=['aktif_mi', 'yayin_tarihi'])
+        else:
+            duyuru.aktif_mi = False
+            duyuru.save(update_fields=['aktif_mi'])
+
+        return Response(DuyuruSerializer(duyuru).data, status=status.HTTP_200_OK)
 
 
 class YoneticiZiyaretciListAPIView(APIView):
@@ -343,7 +394,69 @@ class YoneticiZiyaretciListAPIView(APIView):
                 q_filtre |= Q(daire__daire_no=int(search))
             kayitlar = kayitlar.filter(q_filtre)
 
+        kayit_list = list(kayitlar)
+        plaka_temiz = [k.plaka for k in kayit_list if k.plaka]
+        plaka_map = (
+            {
+                sp.plaka: sp
+                for sp in SakinPlaka.objects.select_related('sakin')
+                .prefetch_related('sakin__daireler')
+                .filter(plaka__in=plaka_temiz)
+            }
+            if plaka_temiz
+            else {}
+        )
+
         return Response(
-            ZiyaretciKaydiSerializer(kayitlar, many=True).data,
+            ZiyaretciKaydiSerializer(
+                kayit_list, many=True, context={'plaka_map': plaka_map}
+            ).data,
             status=status.HTTP_200_OK,
         )
+
+
+class YoneticiPlakaListCreateAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+
+    def get(self, request):
+        search = request.query_params.get('search', '').strip()
+        plakalar = (
+            SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik')
+            .prefetch_related('sakin__daireler')
+            .order_by('-id')
+        )
+        if search:
+            q_filtre = (
+                Q(plaka__icontains=search)
+                | Q(arac_bilgisi__icontains=search)
+                | Q(sakin__first_name__icontains=search)
+                | Q(sakin__last_name__icontains=search)
+                | Q(sakin__username__icontains=search)
+                | Q(sakin__daireler__blok__icontains=search)
+            )
+            if search.isdigit():
+                q_filtre |= Q(sakin__daireler__daire_no=int(search))
+            plakalar = plakalar.filter(q_filtre).distinct()
+
+        return Response(
+            SakinPlakaSerializer(plakalar, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        serializer = SakinPlakaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save(kaydeden_guvenlik=request.user)
+        return Response(
+            SakinPlakaSerializer(sp).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class YoneticiPlakaDeleteAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+
+    def delete(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        sp.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

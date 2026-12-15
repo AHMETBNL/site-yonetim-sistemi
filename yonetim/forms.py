@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 
 from accounts.models import CustomUser
-from .models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKaydi
+from .models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
 
 
 class DaireForm(forms.ModelForm):
@@ -278,3 +278,46 @@ class ZiyaretciKaydiForm(forms.ModelForm):
             cleaned_data['plaka'] = ''
 
         return cleaned_data
+
+
+class SakinPlakaForm(forms.ModelForm):
+    """Site sakini için yeni araç plakası tanımlama formu."""
+
+    class Meta:
+        model = SakinPlaka
+        fields = ['sakin', 'plaka', 'arac_bilgisi']
+        widgets = {
+            'sakin': forms.Select(attrs={'class': 'form-select', 'id': 'id_plaka_sakin'}),
+            'plaka': forms.TextInput(
+                attrs={
+                    'class': 'form-control text-uppercase',
+                    'id': 'id_yeni_plaka',
+                    'placeholder': 'Örn: 34 ABC 123',
+                }
+            ),
+            'arac_bilgisi': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Örn: Beyaz Renault Clio (Opsiyonel)',
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['sakin'].queryset = CustomUser.objects.filter(
+            role=CustomUser.Role.SAKIN,
+            is_active=True,
+        ).order_by('first_name', 'last_name', 'username')
+        self.fields['sakin'].empty_label = '— Site Sakini Seçiniz —'
+
+    def clean_plaka(self):
+        plaka = (self.cleaned_data.get('plaka') or '').strip().upper()
+        if not plaka:
+            raise forms.ValidationError('Plaka bilgisi zorunludur.')
+        qs = SakinPlaka.objects.filter(plaka=plaka)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError('Bu plaka sistemde zaten kayıtlı.')
+        return plaka

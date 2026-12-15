@@ -2,9 +2,11 @@
 
 {% block title %}Güvenlik Paneli - Site Yönetim Sistemi{% endblock %}
 {% block page_title %}Güvenlik Giriş / Çıkış Kontrolü{% endblock %}
-{% block page_subtitle %}Hızlı yaya/araçlı ziyaretçi kaydı oluşturun ve içerideki misafirlerin çıkışını işleyin.{% endblock %}
+{% block page_subtitle %}Hızlı yaya/araçlı ziyaretçi kaydı oluşturun, sakin plakalarını tanımlayın ve çıkışları işleyin.{% endblock %}
 
 {% block content %}
+{{ kayitli_plakalar_data|json_script:"kayitli-plakalar-data" }}
+
 <!-- Üst: Hızlı Yaya / Araçlı Giriş Kayıt Formu -->
 <div class="app-card p-3 p-lg-4 mb-4">
     <div class="d-flex align-items-center justify-content-between mb-3">
@@ -40,6 +42,12 @@
                 <label for="{{ form.ziyaret_nedeni.id_for_label }}" class="form-label small fw-semibold">Ziyaret Nedeni</label>
                 {{ form.ziyaret_nedeni }}
             </div>
+            <div class="col-12 d-none" id="plaka-sakin-bilgi">
+                <div class="alert alert-success py-2 px-3 mb-0 small d-flex align-items-center gap-2">
+                    <i class="bi bi-car-front-fill"></i>
+                    <span id="plaka-sakin-bilgi-metin"></span>
+                </div>
+            </div>
             <div class="col-12">
                 <button type="submit" class="btn btn-slate w-100">
                     <i class="bi bi-box-arrow-in-right"></i> Giriş Kaydını Oluştur
@@ -49,7 +57,7 @@
     </form>
 </div>
 
-<!-- Alt: Aktif İçeridekiler & Arama -->
+<!-- Orta: Aktif İçeridekiler & Arama -->
 <div class="app-card p-3 p-lg-4 mb-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
         <h2 class="h6 fw-bold mb-0">Aktif İçeridekiler ({{ aktif_ziyaretciler|length }})</h2>
@@ -86,7 +94,16 @@
             <tbody>
                 {% for kayit in aktif_ziyaretciler %}
                     <tr>
-                        <td class="fw-semibold">{{ kayit.ad_soyad }}</td>
+                        <td class="fw-semibold">
+                            {{ kayit.ad_soyad }}
+                            {% if kayit.kayitli_sakin_araci %}
+                                <div class="mt-1">
+                                    <span class="badge-status badge-odendi">
+                                        <i class="bi bi-car-front-fill"></i> Kayıtlı Sakin Aracı
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if kayit.giris_tipi == 'arac' %}
                                 <span class="plate-pill">{{ kayit.plaka }}</span>
@@ -130,6 +147,13 @@
                         <span class="badge-status badge-slate-soft">Yaya</span>
                     {% endif %}
                 </div>
+                {% if kayit.kayitli_sakin_araci %}
+                    <div class="mb-2">
+                        <span class="badge-status badge-odendi">
+                            <i class="bi bi-car-front-fill"></i> Kayıtlı Sakin Aracı
+                        </span>
+                    </div>
+                {% endif %}
                 <div class="small text-muted mb-3">
                     <i class="bi bi-clock"></i> Giriş: {{ kayit.giris_saati|date:"d.m.Y H:i" }}
                 </div>
@@ -146,6 +170,137 @@
     </div>
 </div>
 
+<!-- Site Sakini Plaka Tanımla / Kayıtlı Araçlar -->
+<div class="app-card p-3 p-lg-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">
+                <i class="bi bi-car-front-fill me-1 text-slate"></i> Site Sakini Plaka Tanımla / Kayıtlı Araçlar ({{ sakin_plakalar|length }})
+            </h2>
+            <small class="text-muted">Bir site sakinine birden fazla araç plakası tanımlayabilirsiniz.</small>
+        </div>
+        <form method="get" class="d-flex gap-2">
+            {% if arama %}<input type="hidden" name="q" value="{{ arama }}">{% endif %}
+            <input
+                type="text"
+                name="plaka_q"
+                value="{{ plaka_arama }}"
+                class="form-control"
+                placeholder="Plaka veya sakin ara..."
+            >
+            <button type="submit" class="btn btn-slate px-3">Ara</button>
+            {% if plaka_arama %}
+                <a href="{% url 'personel:panel' %}" class="btn btn-outline-secondary btn-touch">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Plaka Ekleme Formu -->
+    <form method="post" action="{% url 'personel:sakin_plaka_ekle' %}" class="border rounded-3 p-3 bg-light bg-opacity-50 mb-3">
+        {% csrf_token %}
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="id_plaka_daire" class="form-label small fw-semibold">Daire / Site Sakini</label>
+                <select name="daire_id" id="id_plaka_daire" class="form-select" required>
+                    <option value="">— Daire &amp; Site Sakini Seçiniz —</option>
+                    {% for d in sakinli_daireler %}
+                        <option value="{{ d.pk }}">{{ d }} — {{ d.sakin.ad_soyad }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label for="{{ plaka_form.plaka.id_for_label }}" class="form-label small fw-semibold">Araç Plakası</label>
+                {{ plaka_form.plaka }}
+            </div>
+            <div class="col-12 col-md-3">
+                <label for="{{ plaka_form.arac_bilgisi.id_for_label }}" class="form-label small fw-semibold">Araç Bilgisi (Opsiyonel)</label>
+                {{ plaka_form.arac_bilgisi }}
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-emerald w-100">
+                    <i class="bi bi-plus-circle"></i> Plaka Ekle
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <!-- Kayıtlı Plakalar Masaüstü Tablo -->
+    <div class="table-responsive d-none d-lg-block">
+        <table class="table table-clean align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Plaka ID</th>
+                    <th>Plaka</th>
+                    <th>Site Sakini</th>
+                    <th>Daire</th>
+                    <th>Araç Bilgisi</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sp in sakin_plakalar %}
+                    <tr>
+                        <td class="fw-bold text-slate">#{{ sp.id }}</td>
+                        <td><span class="plate-pill">{{ sp.plaka }}</span></td>
+                        <td class="fw-semibold">{{ sp.sakin.ad_soyad }}</td>
+                        <td>
+                            {% for d in sp.sakin.daireler.all %}
+                                <span class="badge bg-light text-dark border">{{ d }}</span>
+                            {% empty %}
+                                <span class="text-muted small">—</span>
+                            {% endfor %}
+                        </td>
+                        <td class="small text-muted">{{ sp.arac_bilgisi|default:"—" }}</td>
+                        <td class="text-end">
+                            <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" class="d-inline" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    <i class="bi bi-trash"></i> Sil
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Kayıtlı site sakini plakası bulunamadı.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Kayıtlı Plakalar Mobil Kartlar -->
+    <div class="d-lg-none">
+        {% for sp in sakin_plakalar %}
+            <div class="mobile-record-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="plate-pill">{{ sp.plaka }}</span>
+                    <span class="badge-status badge-slate-soft">ID #{{ sp.id }}</span>
+                </div>
+                <div class="fw-bold">{{ sp.sakin.ad_soyad }}</div>
+                <div class="small text-muted mb-2">
+                    {% for d in sp.sakin.daireler.all %}
+                        {{ d }}{% if not forloop.last %}, {% endif %}
+                    {% empty %}
+                        Daire atanmamış
+                    {% endfor %}
+                    {% if sp.arac_bilgisi %} &bull; {{ sp.arac_bilgisi }}{% endif %}
+                </div>
+                <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-touch w-100">
+                        <i class="bi bi-trash"></i> Plaka Kaydını Sil
+                    </button>
+                </form>
+            </div>
+        {% empty %}
+            <p class="text-muted small mb-0">Kayıtlı site sakini plakası bulunamadı.</p>
+        {% endfor %}
+    </div>
+</div>
+
 <!-- Son Çıkış Yapanlar -->
 {% if son_cikislar %}
 <div class="app-card p-3 p-lg-4">
@@ -156,6 +311,9 @@
                 <div>
                     <span class="fw-semibold small">{{ kayit.ad_soyad }}</span>
                     {% if kayit.plaka %}<span class="plate-pill ms-1 small">{{ kayit.plaka }}</span>{% endif %}
+                    {% if kayit.kayitli_sakin_araci %}
+                        <span class="badge-status badge-odendi ms-1">Kayıtlı Sakin Aracı</span>
+                    {% endif %}
                     <span class="small text-muted ms-1">&bull; {{ kayit.daire }}</span>
                 </div>
                 <small class="text-muted">

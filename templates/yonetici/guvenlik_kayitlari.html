@@ -57,7 +57,14 @@
             <tbody>
                 {% for kayit in kayitlar %}
                     <tr>
-                        <td class="fw-semibold">{{ kayit.ad_soyad }}</td>
+                        <td class="fw-semibold">
+                            {{ kayit.ad_soyad }}
+                            {% if kayit.kayitli_sakin_araci %}
+                                <div class="mt-1">
+                                    <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
+                                </div>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if kayit.giris_tipi == 'arac' %}
                                 <span class="plate-pill">{{ kayit.plaka }}</span>
@@ -101,11 +108,14 @@
                         <span class="badge-status badge-islemde">İçeride</span>
                     {% endif %}
                 </div>
-                <div class="mb-2">
+                <div class="mb-2 d-flex flex-wrap gap-2 align-items-center">
                     {% if kayit.plaka %}
                         <span class="plate-pill">{{ kayit.plaka }}</span>
                     {% else %}
                         <span class="badge-status badge-slate-soft">Yaya Giriş</span>
+                    {% endif %}
+                    {% if kayit.kayitli_sakin_araci %}
+                        <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
                     {% endif %}
                 </div>
                 <div class="small text-muted">

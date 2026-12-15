@@ -159,13 +159,18 @@
                         <div class="border rounded-3 p-2 px-3">
                             <div class="d-flex justify-content-between align-items-center gap-2">
                                 <span class="fw-semibold small text-truncate">{{ duyuru.baslik }}</span>
-                                {% if duyuru.onem_derecesi == 'acil' %}
-                                    <span class="badge-status badge-acil">Acil</span>
-                                {% elif duyuru.onem_derecesi == 'onemli' %}
-                                    <span class="badge-status badge-onemli">Önemli</span>
-                                {% else %}
-                                    <span class="badge-status badge-normal-soft">Normal</span>
-                                {% endif %}
+                                <div class="d-flex gap-1 align-items-center">
+                                    {% if not duyuru.aktif_mi %}
+                                        <span class="badge-status badge-slate-soft">Pasif</span>
+                                    {% endif %}
+                                    {% if duyuru.onem_derecesi == 'acil' %}
+                                        <span class="badge-status badge-acil">Acil</span>
+                                    {% elif duyuru.onem_derecesi == 'onemli' %}
+                                        <span class="badge-status badge-onemli">Önemli</span>
+                                    {% else %}
+                                        <span class="badge-status badge-normal-soft">Normal</span>
+                                    {% endif %}
+                                </div>
                             </div>
                             <small class="text-muted">{{ duyuru.yayin_tarihi|date:"d.m.Y H:i" }}</small>
                         </div>

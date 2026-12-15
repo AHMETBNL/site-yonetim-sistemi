@@ -1,11 +1,13 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import CustomUser
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKaydi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
 
 
 class SiteYonetimSistemiTestCase(TestCase):
@@ -357,3 +359,151 @@ class SiteYonetimSistemiTestCase(TestCase):
             {'username': 'Ahmetbnl', 'password': '5151'},
         )
         self.assertRedirects(giris_yanit, reverse('yonetici:dashboard'))
+
+    def test_web_panellerde_sakin_plaka_yonetimi_ve_gorunumu(self):
+        # Güvenlik web panelinden 1 sakine 2 plaka tanımlar
+        self.client.force_login(self.guvenlik)
+        r1 = self.client.post(
+            reverse('personel:sakin_plaka_ekle'),
+            {'daire_id': self.daire1.id, 'plaka': '34 web 111', 'arac_bilgisi': 'Ford Focus'},
+            follow=True,
+        )
+        self.assertContains(r1, '34 WEB 111')
+        self.client.post(
+            reverse('personel:sakin_plaka_ekle'),
+            {'daire_id': self.daire1.id, 'plaka': '34 web 222'},
+            follow=True,
+        )
+        self.assertEqual(SakinPlaka.objects.filter(sakin=self.sakin1).count(), 2)
+
+        # Kayıtlı sakin plakasıyla araç girişi
+        giris = self.client.post(
+            reverse('personel:ziyaretci_ekle'),
+            {
+                'giris_tipi': ZiyaretciKaydi.GirisTipi.ARAC,
+                'plaka': '34 web 111',
+                'ziyaret_nedeni': ZiyaretciKaydi.ZiyaretNedeni.MISAFIR,
+            },
+            follow=True,
+        )
+        self.assertContains(giris, 'Kayıtlı Sakin Aracı')
+
+        # Yönetici kullanıcı & daire listesinde her iki plaka rozetini görmeli
+        self.client.force_login(self.yonetici)
+        yonetici_sayfa = self.client.get(reverse('yonetici:kullanici_daire_list'))
+        self.assertContains(yonetici_sayfa, '34 WEB 111')
+        self.assertContains(yonetici_sayfa, '34 WEB 222')
+
+        # Site sakini kendi ana sayfasında her iki plakayı görmeli
+        self.client.force_login(self.sakin1)
+        sakin_sayfa = self.client.get(reverse('sakin:dashboard'))
+        self.assertContains(sakin_sayfa, 'Kayıtlı Araçlarım / Plakalarım')
+        self.assertContains(sakin_sayfa, '34 WEB 111')
+        self.assertContains(sakin_sayfa, '34 WEB 222')
+
+        # Güvenlik plaka kaydını silebilmeli
+        self.client.force_login(self.guvenlik)
+        sp2 = SakinPlaka.objects.get(plaka='34 WEB 222')
+        self.client.post(reverse('personel:sakin_plaka_sil', args=[sp2.id]), follow=True)
+        self.assertEqual(SakinPlaka.objects.filter(sakin=self.sakin1).count(), 1)
+
+    def test_yonetici_aidat_pdf_raporu_ve_filtreler(self):
+        Aidat.objects.create(
+            daire=self.daire1,
+            donem='Şubat 2027',
+            tutar=Decimal('1250.50'),
+            odendi_mi=True,
+            odeme_tarihi=timezone.now(),
+        )
+        Aidat.objects.create(
+            daire=self.daire2,
+            donem='Mart 2027',
+            tutar=Decimal('900.00'),
+            odendi_mi=False,
+        )
+
+        # Sakin yetkisiz olmalı (403)
+        self.client.force_login(self.sakin1)
+        self.assertEqual(self.client.get(reverse('yonetici:aidat_pdf')).status_code, 403)
+
+        # Yönetici filtreli PDF indirebilmeli
+        self.client.force_login(self.yonetici)
+        yanit = self.client.get(
+            reverse('yonetici:aidat_pdf'),
+            {'blok': 'A Blok', 'durum': 'odendi'},
+        )
+        self.assertEqual(yanit.status_code, 200)
+        self.assertEqual(yanit['Content-Type'], 'application/pdf')
+        self.assertIn('attachment; filename="site-aidat-raporu-', yanit['Content-Disposition'])
+        self.assertTrue(yanit.content.startswith(b'%PDF-'))
+        self.assertGreater(len(yanit.content), 1000)
+
+        # Boş sonuç döndüren filtrede de geçerli PDF üretilmeli
+        bos_yanit = self.client.get(reverse('yonetici:aidat_pdf'), {'donem': 'Olmayan Dönem'})
+        self.assertEqual(bos_yanit.status_code, 200)
+        self.assertTrue(bos_yanit.content.startswith(b'%PDF-'))
+
+    def test_duyuru_pasife_al_ve_guncel_tarihle_tekrar_yayinla(self):
+        eski_tarih = timezone.now() - timedelta(days=30)
+        yeni_tarih = timezone.now() - timedelta(days=2)
+
+        eski_duyuru = Duyuru.objects.create(
+            baslik='Eski Aylık Aidat Hatırlatması',
+            icerik='Ödemelerinizi ayın 15ine kadar yapınız.',
+            onem_derecesi=Duyuru.OnemDerecesi.ONEMLI,
+            olusturan=self.yonetici,
+            yayin_tarihi=eski_tarih,
+            aktif_mi=True,
+        )
+        yeni_duyuru = Duyuru.objects.create(
+            baslik='Güncel Bakım Duyurusu',
+            icerik='Asansör bakımı yapılacaktır.',
+            onem_derecesi=Duyuru.OnemDerecesi.NORMAL,
+            olusturan=self.yonetici,
+            yayin_tarihi=yeni_tarih,
+            aktif_mi=True,
+        )
+
+        # Yönetici eski duyuruyu pasife alır
+        self.client.force_login(self.yonetici)
+        pasif_yanit = self.client.post(
+            reverse('yonetici:duyuru_durum_degistir', args=[eski_duyuru.pk]),
+            {'aksiyon': 'pasife_al'},
+            follow=True,
+        )
+        self.assertContains(pasif_yanit, 'duyurusu pasife alındı.')
+        eski_duyuru.refresh_from_db()
+        self.assertFalse(eski_duyuru.aktif_mi)
+        self.assertEqual(eski_duyuru.yayin_tarihi, eski_tarih)
+
+        # Yönetici listesinde hem Yayında hem Pasif görünür; dashboard aktif duyuru sayısı 1 olur
+        self.assertContains(pasif_yanit, 'Pasif')
+        self.assertContains(pasif_yanit, 'Yayında')
+        dash_yanit = self.client.get(reverse('yonetici:dashboard'))
+        self.assertEqual(dash_yanit.context['aktif_duyuru_sayisi'], 1)
+
+        # Site sakini pasife alınan duyuruyu görmez
+        self.client.force_login(self.sakin1)
+        sakin_duyuru = self.client.get(reverse('sakin:duyurular'))
+        self.assertContains(sakin_duyuru, yeni_duyuru.baslik)
+        self.assertNotContains(sakin_duyuru, eski_duyuru.baslik)
+        sakin_dash = self.client.get(reverse('sakin:dashboard'))
+        self.assertEqual(sakin_dash.context['son_duyuru'], yeni_duyuru)
+
+        # Yönetici pasif duyuruyu tekrar yayınlar -> tarih güncel zamana çekilir
+        self.client.force_login(self.yonetici)
+        tekrar_yanit = self.client.post(
+            reverse('yonetici:duyuru_durum_degistir', args=[eski_duyuru.pk]),
+            {'aksiyon': 'tekrar_yayinla'},
+            follow=True,
+        )
+        self.assertContains(tekrar_yanit, 'güncel tarihle tekrar yayınlandı.')
+        eski_duyuru.refresh_from_db()
+        self.assertTrue(eski_duyuru.aktif_mi)
+        self.assertGreater(eski_duyuru.yayin_tarihi, yeni_tarih)
+
+        # Site sakininde tekrar yayınlanan duyuru güncel tarihle en üstte görünür
+        self.client.force_login(self.sakin1)
+        sakin_duyuru_sonra = self.client.get(reverse('sakin:duyurular'))
+        duyuru_idleri = list(sakin_duyuru_sonra.context['duyurular'].values_list('id', flat=True))
+        self.assertEqual(duyuru_idleri, [eski_duyuru.id, yeni_duyuru.id])

@@ -3,7 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import CustomUser
-from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKaydi
+from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
 
 
 class DaireSimpleSerializer(serializers.ModelSerializer):
@@ -12,10 +12,90 @@ class DaireSimpleSerializer(serializers.ModelSerializer):
         fields = ('id', 'blok', 'daire_no')
 
 
+class SakinPlakaSimpleSerializer(serializers.ModelSerializer):
+    plaka_id = serializers.IntegerField(source='id', read_only=True)
+
+    class Meta:
+        model = SakinPlaka
+        fields = ('id', 'plaka_id', 'plaka', 'arac_bilgisi')
+
+
+def _get_sakin_plakalar_data(user):
+    if user is None or user.role != CustomUser.Role.SAKIN:
+        return []
+    plakalar = user.plakalar.all().order_by('id')
+    return SakinPlakaSimpleSerializer(plakalar, many=True).data
+
+
+class SakinPlakaSerializer(serializers.ModelSerializer):
+    plaka_id = serializers.IntegerField(source='id', read_only=True)
+    sakin = serializers.PrimaryKeyRelatedField(
+        queryset=CustomUser.objects.filter(role=CustomUser.Role.SAKIN, is_active=True),
+        required=False,
+    )
+    daire_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    sakin_ad_soyad = serializers.CharField(source='sakin.ad_soyad', read_only=True)
+    daire_bilgi = serializers.SerializerMethodField()
+    kaydeden_guvenlik_ad_soyad = serializers.CharField(
+        source='kaydeden_guvenlik.ad_soyad', read_only=True, default=None
+    )
+
+    class Meta:
+        model = SakinPlaka
+        fields = (
+            'id',
+            'plaka_id',
+            'sakin',
+            'daire_id',
+            'sakin_ad_soyad',
+            'daire_bilgi',
+            'plaka',
+            'arac_bilgisi',
+            'kaydeden_guvenlik_ad_soyad',
+            'olusturma_tarihi',
+        )
+        read_only_fields = ('olusturma_tarihi',)
+
+    def get_daire_bilgi(self, obj):
+        daire = obj.sakin.daireler.order_by('blok', 'daire_no').first()
+        return DaireSimpleSerializer(daire).data if daire else None
+
+    def validate_plaka(self, value):
+        plaka = (value or '').strip().upper()
+        if not plaka:
+            raise serializers.ValidationError('Plaka bilgisi zorunludur.')
+        qs = SakinPlaka.objects.filter(plaka=plaka)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('Bu plaka sistemde zaten kayıtlı.')
+        return plaka
+
+    def validate(self, attrs):
+        sakin = attrs.get('sakin')
+        daire_id = attrs.pop('daire_id', None)
+        if sakin is None and daire_id is not None:
+            try:
+                daire = Daire.objects.select_related('sakin').get(pk=daire_id)
+            except Daire.DoesNotExist:
+                raise serializers.ValidationError({'daire_id': 'Seçilen daire bulunamadı.'})
+            if daire.sakin is None:
+                raise serializers.ValidationError(
+                    {'daire_id': f'{daire} dairesine atanmış bir site sakini bulunmuyor.'}
+                )
+            attrs['sakin'] = daire.sakin
+        elif sakin is None:
+            raise serializers.ValidationError(
+                {'sakin': 'Site sakini veya daire seçimi zorunludur.'}
+            )
+        return attrs
+
+
 class UserProfileSerializer(serializers.ModelSerializer):
     ad_soyad = serializers.ReadOnlyField()
     role_display = serializers.CharField(source='get_role_display', read_only=True)
     daire = serializers.SerializerMethodField()
+    plakalar = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -29,6 +109,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'role',
             'role_display',
             'daire',
+            'plakalar',
         )
 
     def get_daire(self, obj):
@@ -38,6 +119,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if not daire:
             return None
         return DaireSimpleSerializer(daire).data
+
+    def get_plakalar(self, obj):
+        return _get_sakin_plakalar_data(obj)
 
 
 class LoginSerializer(serializers.Serializer):
@@ -62,10 +146,14 @@ class LoginSerializer(serializers.Serializer):
 
 class SakinOzetBilgiSerializer(serializers.ModelSerializer):
     ad_soyad = serializers.ReadOnlyField()
+    plakalar = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
-        fields = ('id', 'username', 'first_name', 'last_name', 'ad_soyad', 'phone')
+        fields = ('id', 'username', 'first_name', 'last_name', 'ad_soyad', 'phone', 'plakalar')
+
+    def get_plakalar(self, obj):
+        return _get_sakin_plakalar_data(obj)
 
 
 class DaireSerializer(serializers.ModelSerializer):
@@ -103,6 +191,7 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
     ad_soyad = serializers.ReadOnlyField()
     role_display = serializers.CharField(source='get_role_display', read_only=True)
     daire = serializers.SerializerMethodField(read_only=True)
+    plakalar = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = CustomUser
@@ -118,6 +207,7 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
             'role_display',
             'daire_id',
             'daire',
+            'plakalar',
         )
 
     def validate_role(self, value):
@@ -171,6 +261,9 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
             return None
         daire = obj.daireler.order_by('blok', 'daire_no').first()
         return DaireSimpleSerializer(daire).data if daire else None
+
+    def get_plakalar(self, obj):
+        return _get_sakin_plakalar_data(obj)
 
 
 class AidatSerializer(serializers.ModelSerializer):
@@ -276,6 +369,7 @@ class DuyuruSerializer(serializers.ModelSerializer):
             'icerik',
             'onem_derecesi',
             'onem_derecesi_display',
+            'aktif_mi',
             'olusturan',
             'olusturan_ad_soyad',
             'yayin_tarihi',
@@ -298,6 +392,9 @@ class ZiyaretciKaydiSerializer(serializers.ModelSerializer):
     kaydeden_guvenlik_ad_soyad = serializers.CharField(
         source='kaydeden_guvenlik.ad_soyad', read_only=True, default=None
     )
+    kayitli_sakin_araci = serializers.SerializerMethodField()
+    sakin_plaka_id = serializers.SerializerMethodField()
+    sakin_bilgi = serializers.SerializerMethodField()
 
     class Meta:
         model = ZiyaretciKaydi
@@ -316,8 +413,49 @@ class ZiyaretciKaydiSerializer(serializers.ModelSerializer):
             'iceride_mi',
             'kaydeden_guvenlik',
             'kaydeden_guvenlik_ad_soyad',
+            'kayitli_sakin_araci',
+            'sakin_plaka_id',
+            'sakin_bilgi',
         )
         read_only_fields = ('giris_saati', 'cikis_saati', 'kaydeden_guvenlik')
+        extra_kwargs = {
+            'daire': {'required': False},
+            'ad_soyad': {'required': False, 'allow_blank': True},
+        }
+
+    def _resolve_sakin_plaka(self, obj):
+        if obj.giris_tipi != ZiyaretciKaydi.GirisTipi.ARAC or not obj.plaka:
+            return None
+        plaka_map = self.context.get('plaka_map')
+        if plaka_map is not None:
+            return plaka_map.get(obj.plaka)
+        return (
+            SakinPlaka.objects.select_related('sakin')
+            .prefetch_related('sakin__daireler')
+            .filter(plaka=obj.plaka)
+            .first()
+        )
+
+    def get_kayitli_sakin_araci(self, obj):
+        return self._resolve_sakin_plaka(obj) is not None
+
+    def get_sakin_plaka_id(self, obj):
+        sp = self._resolve_sakin_plaka(obj)
+        return sp.id if sp else None
+
+    def get_sakin_bilgi(self, obj):
+        sp = self._resolve_sakin_plaka(obj)
+        if sp is None:
+            return None
+        daire = sp.sakin.daireler.order_by('blok', 'daire_no').first()
+        return {
+            'id': sp.sakin.id,
+            'username': sp.sakin.username,
+            'ad_soyad': sp.sakin.ad_soyad,
+            'phone': sp.sakin.phone,
+            'arac_bilgisi': sp.arac_bilgisi,
+            'daire': DaireSimpleSerializer(daire).data if daire else None,
+        }
 
     def validate(self, attrs):
         giris_tipi = attrs.get('giris_tipi', ZiyaretciKaydi.GirisTipi.YAYA)
@@ -327,4 +465,35 @@ class ZiyaretciKaydiSerializer(serializers.ModelSerializer):
                 {'plaka': 'Araçlı girişlerde plaka bilgisi zorunludur.'}
             )
         attrs['plaka'] = plaka if giris_tipi == ZiyaretciKaydi.GirisTipi.ARAC else ''
+
+        sakin_plaka = None
+        if giris_tipi == ZiyaretciKaydi.GirisTipi.ARAC and plaka:
+            sakin_plaka = (
+                SakinPlaka.objects.select_related('sakin')
+                .prefetch_related('sakin__daireler')
+                .filter(plaka=plaka)
+                .first()
+            )
+
+        if attrs.get('daire') is None:
+            if sakin_plaka is not None:
+                sakin_daire = sakin_plaka.sakin.daireler.order_by(
+                    'blok', 'daire_no'
+                ).first()
+                if sakin_daire is not None:
+                    attrs['daire'] = sakin_daire
+            if attrs.get('daire') is None:
+                raise serializers.ValidationError(
+                    {'daire': 'Ziyaret edilecek daire seçimi zorunludur.'}
+                )
+
+        ad_soyad = (attrs.get('ad_soyad') or '').strip()
+        if not ad_soyad:
+            if sakin_plaka is not None:
+                ad_soyad = sakin_plaka.sakin.ad_soyad
+            else:
+                raise serializers.ValidationError(
+                    {'ad_soyad': 'Ad soyad bilgisi zorunludur.'}
+                )
+        attrs['ad_soyad'] = ad_soyad
         return attrs

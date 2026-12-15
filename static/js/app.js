@@ -20,7 +20,56 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (plakaInput) {
+        let kayitliPlakalar = {};
+        const plakaJsonEl = document.getElementById('kayitli-plakalar-data');
+        if (plakaJsonEl && plakaJsonEl.textContent) {
+            try {
+                kayitliPlakalar = JSON.parse(plakaJsonEl.textContent);
+            } catch (_) {
+                kayitliPlakalar = {};
+            }
+        }
+
+        const daireSelect = document.getElementById('id_daire');
+        const adSoyadInput = document.getElementById('id_ad_soyad');
+        const sakinBilgiBox = document.getElementById('plaka-sakin-bilgi');
+        const sakinBilgiMetin = document.getElementById('plaka-sakin-bilgi-metin');
+
+        function checkRegisteredPlate() {
+            const deger = plakaInput.value.trim().toUpperCase();
+            const eslesen = kayitliPlakalar[deger];
+            if (eslesen && (!girisTipiSelect || girisTipiSelect.value === 'arac')) {
+                if (daireSelect && eslesen.daire_id) {
+                    daireSelect.value = String(eslesen.daire_id);
+                }
+                if (adSoyadInput && !adSoyadInput.value.trim() && eslesen.sakin_ad_soyad) {
+                    adSoyadInput.value = eslesen.sakin_ad_soyad;
+                }
+                if (sakinBilgiBox && sakinBilgiMetin) {
+                    const aracEk = eslesen.arac_bilgisi ? ' (' + eslesen.arac_bilgisi + ')' : '';
+                    sakinBilgiMetin.textContent =
+                        'Kayıtlı Site Sakini Aracı (#' + eslesen.plaka_id + ') — ' +
+                        eslesen.sakin_ad_soyad + ' • ' + eslesen.daire_baslik + aracEk;
+                    sakinBilgiBox.classList.remove('d-none');
+                }
+            } else if (sakinBilgiBox) {
+                sakinBilgiBox.classList.add('d-none');
+            }
+        }
+
         plakaInput.addEventListener('input', function () {
+            this.value = this.value.toUpperCase();
+            checkRegisteredPlate();
+        });
+        if (girisTipiSelect) {
+            girisTipiSelect.addEventListener('change', checkRegisteredPlate);
+        }
+        checkRegisteredPlate();
+    }
+
+    const yeniPlakaInput = document.getElementById('id_yeni_plaka');
+    if (yeniPlakaInput) {
+        yeniPlakaInput.addEventListener('input', function () {
             this.value = this.value.toUpperCase();
         });
     }

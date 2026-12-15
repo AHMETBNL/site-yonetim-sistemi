@@ -7,9 +7,25 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.permissions import IsGuvenlik
-from api.serializers import DaireSimpleSerializer, ZiyaretciKaydiSerializer
+from api.serializers import (
+    DaireSerializer,
+    SakinPlakaSerializer,
+    ZiyaretciKaydiSerializer,
+)
 from api.utils import normalize_blok_filter
-from yonetim.models import Daire, ZiyaretciKaydi
+from yonetim.models import Daire, SakinPlaka, ZiyaretciKaydi
+
+
+def _build_plaka_map(plakalar):
+    temiz = [p for p in plakalar if p]
+    if not temiz:
+        return {}
+    return {
+        sp.plaka: sp
+        for sp in SakinPlaka.objects.select_related('sakin')
+        .prefetch_related('sakin__daireler')
+        .filter(plaka__in=temiz)
+    }
 
 
 class GuvenlikDaireListAPIView(APIView):
@@ -17,11 +33,15 @@ class GuvenlikDaireListAPIView(APIView):
 
     def get(self, request):
         blok = normalize_blok_filter(request.query_params.get('blok', ''))
-        daireler = Daire.objects.order_by('blok', 'daire_no')
+        daireler = (
+            Daire.objects.select_related('sakin')
+            .prefetch_related('sakin__plakalar')
+            .order_by('blok', 'daire_no')
+        )
         if blok:
             daireler = daireler.filter(blok=blok)
         return Response(
-            DaireSimpleSerializer(daireler, many=True).data,
+            DaireSerializer(daireler, many=True).data,
             status=status.HTTP_200_OK,
         )
 
@@ -52,8 +72,12 @@ class GuvenlikZiyaretciListCreateAPIView(APIView):
                 q_filtre |= Q(daire__daire_no=int(search))
             kayitlar = kayitlar.filter(q_filtre)
 
+        kayit_list = list(kayitlar)
+        plaka_map = _build_plaka_map([k.plaka for k in kayit_list])
         return Response(
-            ZiyaretciKaydiSerializer(kayitlar, many=True).data,
+            ZiyaretciKaydiSerializer(
+                kayit_list, many=True, context={'plaka_map': plaka_map}
+            ).data,
             status=status.HTTP_200_OK,
         )
 
@@ -79,3 +103,50 @@ class GuvenlikZiyaretciCikisAPIView(APIView):
             ZiyaretciKaydiSerializer(kayit).data,
             status=status.HTTP_200_OK,
         )
+
+
+class GuvenlikPlakaListCreateAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsGuvenlik)
+
+    def get(self, request):
+        search = request.query_params.get('search', '').strip()
+        plakalar = (
+            SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik')
+            .prefetch_related('sakin__daireler')
+            .order_by('-id')
+        )
+        if search:
+            q_filtre = (
+                Q(plaka__icontains=search)
+                | Q(arac_bilgisi__icontains=search)
+                | Q(sakin__first_name__icontains=search)
+                | Q(sakin__last_name__icontains=search)
+                | Q(sakin__username__icontains=search)
+                | Q(sakin__daireler__blok__icontains=search)
+            )
+            if search.isdigit():
+                q_filtre |= Q(sakin__daireler__daire_no=int(search))
+            plakalar = plakalar.filter(q_filtre).distinct()
+
+        return Response(
+            SakinPlakaSerializer(plakalar, many=True).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        serializer = SakinPlakaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save(kaydeden_guvenlik=request.user)
+        return Response(
+            SakinPlakaSerializer(sp).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class GuvenlikPlakaDeleteAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsGuvenlik)
+
+    def delete(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        sp.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
