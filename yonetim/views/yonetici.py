@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,6 +19,7 @@ from yonetim.forms import (
     TekliAidatForm,
     TopluAidatForm,
 )
+from yonetim.analytics import get_yonetici_analytics
 from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
 from yonetim.pdf_utils import build_aidat_pdf_response, filter_aidat_queryset
 
@@ -50,9 +52,23 @@ def dashboard(request):
         'daire', 'atanan_gorevli'
     ).order_by('-olusturma_tarihi')[:5]
     son_duyurular = Duyuru.objects.select_related('olusturan').order_by('-yayin_tarihi')[:4]
-    aktif_ziyaretciler = ZiyaretciKaydi.objects.select_related('daire').filter(
-        cikis_saati__isnull=True
-    )[:5]
+    aktif_ziyaretciler = list(
+        ZiyaretciKaydi.objects.select_related('daire').filter(
+            cikis_saati__isnull=True
+        )[:5]
+    )
+    aktif_plakalar = [k.plaka for k in aktif_ziyaretciler if k.plaka]
+    kayitli_plaka_set = (
+        set(SakinPlaka.objects.filter(plaka__in=aktif_plakalar).values_list('plaka', flat=True))
+        if aktif_plakalar
+        else set()
+    )
+    for k in aktif_ziyaretciler:
+        k.kayitli_sakin_araci = (
+            k.giris_tipi == ZiyaretciKaydi.GirisTipi.ARAC and k.plaka in kayitli_plaka_set
+        )
+
+    analitik = get_yonetici_analytics()
 
     return render(
         request,
@@ -69,17 +85,21 @@ def dashboard(request):
             'son_arizalar': son_arizalar,
             'son_duyurular': son_duyurular,
             'aktif_ziyaretciler': aktif_ziyaretciler,
+            'analitik': analitik,
         },
     )
 
 
-@role_required(CustomUser.Role.YONETICI)
-def kullanici_daire_list(request):
-    """Daire ve kullanıcı yönetim ekranı."""
+def _kullanici_daire_context(request, daire_form=None, kullanici_form=None):
+    """Kullanıcı & Daire yönetimi sayfası için ortak bağlam verisi."""
     rol_filtre = request.GET.get('rol', '').strip()
     blok_filtre = request.GET.get('blok', '').strip()
 
-    daireler = Daire.objects.select_related('sakin').prefetch_related('sakin__plakalar').order_by('blok', 'daire_no')
+    daireler = (
+        Daire.objects.select_related('sakin')
+        .prefetch_related('sakin__plakalar')
+        .order_by('blok', 'daire_no')
+    )
     if blok_filtre:
         daireler = daireler.filter(blok=blok_filtre)
 
@@ -87,45 +107,68 @@ def kullanici_daire_list(request):
     if rol_filtre:
         kullanicilar = kullanicilar.filter(role=rol_filtre)
 
-    sakinler = CustomUser.objects.filter(
-        role=CustomUser.Role.SAKIN, is_active=True
-    ).order_by('first_name', 'last_name', 'username')
+    sakinler = list(
+        CustomUser.objects.filter(role=CustomUser.Role.SAKIN, is_active=True)
+        .prefetch_related('daireler', 'plakalar')
+        .order_by('first_name', 'last_name', 'username')
+    )
+    tum_sakinler = list(
+        CustomUser.objects.filter(role=CustomUser.Role.SAKIN)
+        .prefetch_related('daireler', 'plakalar')
+        .order_by('first_name', 'last_name', 'username')
+    )
+
+    sakin_plakalari_data = {}
+    for sakin in tum_sakinler:
+        sakin_plakalari_data[str(sakin.id)] = _serialize_sakin_plakalari_yonetici(sakin)
 
     bloklar = list(
         Daire.objects.values_list('blok', flat=True).distinct().order_by('blok')
     )
     toplam_daire_sayisi = Daire.objects.count()
 
+    return {
+        'daireler': daireler,
+        'kullanicilar': kullanicilar,
+        'sakinler': sakinler,
+        'sakin_plakalari_data': sakin_plakalari_data,
+        'daire_form': daire_form or DaireForm(),
+        'kullanici_form': kullanici_form or KullaniciOlusturForm(),
+        'rol_filtre': rol_filtre,
+        'blok_filtre': blok_filtre,
+        'bloklar': bloklar,
+        'toplam_daire_sayisi': toplam_daire_sayisi,
+        'roller': CustomUser.Role.choices,
+    }
+
+
+@role_required(CustomUser.Role.YONETICI)
+def kullanici_daire_list(request):
+    """Daire ve kullanıcı yönetim ekranı."""
     return render(
         request,
         'yonetici/kullanici_daire.html',
-        {
-            'daireler': daireler,
-            'kullanicilar': kullanicilar,
-            'sakinler': sakinler,
-            'daire_form': DaireForm(),
-            'kullanici_form': KullaniciOlusturForm(),
-            'rol_filtre': rol_filtre,
-            'blok_filtre': blok_filtre,
-            'bloklar': bloklar,
-            'toplam_daire_sayisi': toplam_daire_sayisi,
-            'roller': CustomUser.Role.choices,
-        },
+        _kullanici_daire_context(request),
     )
 
 
 @role_required(CustomUser.Role.YONETICI)
 @require_POST
 def daire_ekle(request):
-    """Yeni daire oluşturur."""
+    """Yeni daire oluşturur; doğrulama hatasında girilen değerleri korur."""
     form = DaireForm(request.POST)
     if form.is_valid():
         daire = form.save()
         messages.success(request, f'{daire} başarıyla eklendi.')
-    else:
-        for hata in form.errors.values():
-            messages.error(request, hata.as_text().lstrip('* '))
-    return redirect('yonetici:kullanici_daire_list')
+        return redirect('yonetici:kullanici_daire_list')
+
+    for hata in form.errors.values():
+        messages.error(request, hata.as_text().lstrip('* '))
+    return render(
+        request,
+        'yonetici/kullanici_daire.html',
+        _kullanici_daire_context(request, daire_form=form),
+    )
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -156,7 +199,7 @@ def daire_sakin_ata(request, pk):
 @role_required(CustomUser.Role.YONETICI)
 @require_POST
 def kullanici_ekle(request):
-    """Yeni kullanıcı kaydı oluşturur."""
+    """Yeni kullanıcı kaydı oluşturur; doğrulama hatasında girilen bilgileri korur."""
     form = KullaniciOlusturForm(request.POST)
     if form.is_valid():
         yeni_kullanici = form.save()
@@ -164,11 +207,207 @@ def kullanici_ekle(request):
             request,
             f'{yeni_kullanici.ad_soyad} ({yeni_kullanici.get_role_display()}) sisteme eklendi.',
         )
+        return redirect('yonetici:kullanici_daire_list')
+
+    messages.error(
+        request,
+        'Kullanıcı oluşturulamadı. Lütfen kırmızı ile işaretlenen alanları kontrol edin.',
+    )
+    return render(
+        request,
+        'yonetici/kullanici_daire.html',
+        _kullanici_daire_context(request, kullanici_form=form),
+    )
+
+
+@role_required(CustomUser.Role.YONETICI)
+@require_POST
+def kullanici_sil(request, pk):
+    """Yöneticinin site sakini kaydını güvenle silip bağlı daireyi boşaltması."""
+    hedef = get_object_or_404(CustomUser, pk=pk)
+
+    if hedef.pk == request.user.pk:
+        messages.error(request, 'Kendi hesabınızı silemezsiniz.')
+    elif hedef.role == CustomUser.Role.YONETICI or hedef.is_superuser or hedef.is_staff:
+        messages.error(request, 'Yönetici rolündeki hesaplar silinemez.')
+    elif hedef.role != CustomUser.Role.SAKIN:
+        messages.error(request, 'Bu işlem yalnızca site sakini hesapları için geçerlidir.')
     else:
-        for alan, hatalar in form.errors.items():
-            for hata in hatalar:
-                messages.error(request, f'{hata}')
-    return redirect('yonetici:kullanici_daire_list')
+        ad_soyad = hedef.ad_soyad
+        with transaction.atomic():
+            Daire.objects.filter(sakin=hedef).update(sakin=None)
+            SakinPlaka.objects.filter(sakin=hedef).delete()
+            hedef.delete()
+        messages.success(
+            request,
+            f'"{ad_soyad}" site sakini silindi, bağlı plakalar temizlendi ve daire boş duruma getirildi.',
+        )
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:kullanici_daire_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
+
+
+def _is_ajax(request):
+    return (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
+
+def _serialize_sakin_plakalari_yonetici(sakin):
+    ilk_daire = sakin.daireler.order_by('blok', 'daire_no').first()
+    plakalar = list(sakin.plakalar.all().order_by('id'))
+    return {
+        'sakin_id': sakin.id,
+        'ad_soyad': sakin.ad_soyad,
+        'daire': str(ilk_daire) if ilk_daire else 'Daire atanmamış',
+        'ekle_url': reverse('yonetici:sakin_plaka_ekle'),
+        'fetch_url': reverse('yonetici:sakin_plakalari_json', args=[sakin.pk]),
+        'plakalar': [
+            {
+                'id': sp.id,
+                'plaka': sp.plaka,
+                'arac_bilgisi': sp.arac_bilgisi,
+                'update_url': reverse('yonetici:sakin_plaka_guncelle', args=[sp.pk]),
+                'delete_url': reverse('yonetici:sakin_plaka_sil', args=[sp.pk]),
+            }
+            for sp in plakalar
+        ],
+    }
+
+
+@role_required(CustomUser.Role.YONETICI)
+def sakin_plakalari_json(request, sakin_id):
+    """Belirli bir site sakininin güncel tüm plakalarını JSON döndürür."""
+    sakin = get_object_or_404(
+        CustomUser.objects.prefetch_related('daireler', 'plakalar'),
+        pk=sakin_id,
+        role=CustomUser.Role.SAKIN,
+    )
+    return JsonResponse(_serialize_sakin_plakalari_yonetici(sakin))
+
+
+@role_required(CustomUser.Role.YONETICI)
+@require_POST
+def sakin_plaka_ekle(request):
+    """Yöneticinin site sakinine yeni araç plakası eklemesi."""
+    sakin_id = request.POST.get('sakin_id', '').strip()
+    plaka = (request.POST.get('plaka') or '').strip().upper()
+    arac_bilgisi = (request.POST.get('arac_bilgisi') or '').strip()
+
+    sakin = get_object_or_404(
+        CustomUser, pk=sakin_id, role=CustomUser.Role.SAKIN
+    )
+    hata = None
+    mesaj = None
+    if not plaka:
+        hata = 'Plaka bilgisi zorunludur.'
+    elif SakinPlaka.objects.filter(plaka=plaka).exists():
+        hata = f'{plaka} plakası sistemde zaten kayıtlı.'
+    else:
+        sp = SakinPlaka.objects.create(
+            sakin=sakin,
+            plaka=plaka,
+            arac_bilgisi=arac_bilgisi,
+            kaydeden_guvenlik=request.user,
+        )
+        mesaj = f'#{sp.id} {sp.plaka} plakası {sakin.ad_soyad} adına eklendi.'
+
+    if _is_ajax(request):
+        if hata:
+            return JsonResponse({'ok': False, 'error': hata}, status=400)
+        return JsonResponse(
+            {
+                'ok': True,
+                'message': mesaj,
+                'data': _serialize_sakin_plakalari_yonetici(sakin),
+            }
+        )
+
+    if hata:
+        messages.error(request, hata)
+    else:
+        messages.success(request, mesaj)
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:kullanici_daire_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
+
+
+@role_required(CustomUser.Role.YONETICI)
+@require_POST
+def sakin_plaka_guncelle(request, pk):
+    """Yöneticinin mevcut plaka kaydını güncellemesi."""
+    sp = get_object_or_404(SakinPlaka.objects.select_related('sakin'), pk=pk)
+    plaka = (request.POST.get('plaka') or '').strip().upper()
+    arac_bilgisi = (request.POST.get('arac_bilgisi') or '').strip()
+
+    hata = None
+    mesaj = None
+    if not plaka:
+        hata = 'Plaka bilgisi boş bırakılamaz.'
+    elif SakinPlaka.objects.filter(plaka=plaka).exclude(pk=sp.pk).exists():
+        hata = f'{plaka} plakası başka bir kayıtta zaten tanımlı.'
+    else:
+        sp.plaka = plaka
+        sp.arac_bilgisi = arac_bilgisi
+        sp.save(update_fields=['plaka', 'arac_bilgisi'])
+        mesaj = f'#{sp.id} plaka kaydı "{sp.plaka}" olarak güncellendi.'
+
+    if _is_ajax(request):
+        if hata:
+            return JsonResponse({'ok': False, 'error': hata}, status=400)
+        return JsonResponse(
+            {
+                'ok': True,
+                'message': mesaj,
+                'data': _serialize_sakin_plakalari_yonetici(sp.sakin),
+            }
+        )
+
+    if hata:
+        messages.error(request, hata)
+    else:
+        messages.success(request, mesaj)
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:kullanici_daire_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
+
+
+@role_required(CustomUser.Role.YONETICI)
+@require_POST
+def sakin_plaka_sil(request, pk):
+    """Yöneticinin mevcut plaka kaydını silmesi."""
+    sp = get_object_or_404(SakinPlaka.objects.select_related('sakin'), pk=pk)
+    sakin = sp.sakin
+    plaka_kodu = sp.plaka
+    sp.delete()
+    mesaj = f'{plaka_kodu} plaka kaydı silindi.'
+
+    if _is_ajax(request):
+        return JsonResponse(
+            {
+                'ok': True,
+                'message': mesaj,
+                'data': _serialize_sakin_plakalari_yonetici(sakin),
+            }
+        )
+
+    messages.info(request, mesaj)
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:kullanici_daire_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -180,7 +419,7 @@ def aidat_list(request):
     durum_filtre = request.GET.get('durum', '').strip()
     arama = request.GET.get('q', request.GET.get('search', '')).strip()
 
-    aidatlar, _ = filter_aidat_queryset(request.GET)
+    aidatlar, filtre_ozeti = filter_aidat_queryset(request.GET)
 
     donemler = (
         Aidat.objects.values_list('donem', flat=True).distinct().order_by('-donem')
@@ -195,10 +434,12 @@ def aidat_list(request):
         filtre_daireleri = daireler
 
     toplam_tutar = aidatlar.aggregate(toplam=Sum('tutar'))['toplam'] or Decimal('0.00')
-    odenmemis_tutar = (
-        aidatlar.filter(odendi_mi=False).aggregate(toplam=Sum('tutar'))['toplam']
-        or Decimal('0.00')
-    )
+    odenen_qs = aidatlar.filter(odendi_mi=True)
+    odenmemis_qs = aidatlar.filter(odendi_mi=False)
+    odenen_tutar = odenen_qs.aggregate(toplam=Sum('tutar'))['toplam'] or Decimal('0.00')
+    odenmemis_tutar = odenmemis_qs.aggregate(toplam=Sum('tutar'))['toplam'] or Decimal('0.00')
+    odenen_sayisi = odenen_qs.count()
+    odenmemis_sayisi = odenmemis_qs.count()
 
     return render(
         request,
@@ -213,8 +454,12 @@ def aidat_list(request):
             'donem_filtre': donem_filtre,
             'durum_filtre': durum_filtre,
             'arama': arama,
+            'filtre_ozeti': filtre_ozeti,
             'toplam_tutar': toplam_tutar,
+            'odenen_tutar': odenen_tutar,
             'odenmemis_tutar': odenmemis_tutar,
+            'odenen_sayisi': odenen_sayisi,
+            'odenmemis_sayisi': odenmemis_sayisi,
             'toplu_form': TopluAidatForm(),
             'tekli_form': TekliAidatForm(),
         },
@@ -224,7 +469,10 @@ def aidat_list(request):
 @role_required(CustomUser.Role.YONETICI)
 def aidat_pdf(request):
     """Aktif filtrelere göre Aidat Durum Raporu PDF dosyası indirir."""
-    return build_aidat_pdf_response(request.GET)
+    return build_aidat_pdf_response(
+        request.GET,
+        olusturan_adi=request.user.ad_soyad,
+    )
 
 
 @role_required(CustomUser.Role.YONETICI)
@@ -240,6 +488,7 @@ def aidat_toplu_olustur(request):
 
     donem = form.cleaned_data['donem']
     tutar = form.cleaned_data['tutar']
+    aciklama = form.cleaned_data.get('aciklama', '')
     secili_blok = request.POST.get('blok', '').strip()
 
     daire_qs = Daire.objects.order_by('blok', 'daire_no')
@@ -257,7 +506,7 @@ def aidat_toplu_olustur(request):
         )
     )
     olusturulacaklar = [
-        Aidat(daire=daire, donem=donem, tutar=tutar)
+        Aidat(daire=daire, donem=donem, tutar=tutar, aciklama=aciklama)
         for daire in daireler
         if daire.id not in mevcut_daire_idler
     ]
@@ -407,6 +656,28 @@ def ariza_cozum_notu_duzenle(request, pk):
 
 
 @role_required(CustomUser.Role.YONETICI)
+@require_POST
+def ariza_sil(request, pk):
+    """Yöneticinin yalnızca çözüldü durumundaki ortak alan arıza kaydını silmesi."""
+    ariza = get_object_or_404(OrtakAlanArizasi, pk=pk)
+    if ariza.durum != OrtakAlanArizasi.Durum.COZULDU:
+        messages.error(
+            request,
+            'Yalnızca çözüldü durumundaki ortak alan arızaları silinebilir.',
+        )
+    else:
+        kategori_ad = ariza.get_kategori_display()
+        ariza.delete()
+        messages.success(request, f'"{kategori_ad}" çözülmüş arıza kaydı silindi.')
+
+    sorgu = request.POST.get('next_query', '').strip()
+    url = reverse('yonetici:ariza_list')
+    if sorgu:
+        return redirect(f'{url}?{sorgu}')
+    return redirect(url)
+
+
+@role_required(CustomUser.Role.YONETICI)
 def duyuru_list(request):
     """Duyuru ekleme ve listeleme ekranı."""
     if request.method == 'POST':
@@ -414,6 +685,7 @@ def duyuru_list(request):
         if form.is_valid():
             duyuru = form.save(commit=False)
             duyuru.olusturan = request.user
+            duyuru.yayin_tarihi = timezone.now()
             duyuru.save()
             messages.success(request, f'"{duyuru.baslik}" duyurusu yayınlandı.')
             return redirect('yonetici:duyuru_list')
@@ -464,7 +736,9 @@ def duyuru_duzenle(request, pk):
     if request.method == 'POST':
         form = DuyuruForm(request.POST, instance=duyuru)
         if form.is_valid():
-            form.save()
+            duyuru = form.save(commit=False)
+            duyuru.yayin_tarihi = timezone.now()
+            duyuru.save()
             messages.success(request, f'"{duyuru.baslik}" duyurusu güncellendi.')
             return redirect('yonetici:duyuru_list')
     else:
@@ -505,7 +779,6 @@ def guvenlik_kayitlari(request):
     if arama:
         q_filtre = (
             Q(plaka__icontains=arama)
-            | Q(ad_soyad__icontains=arama)
             | Q(daire__blok__icontains=arama)
         )
         if arama.isdigit():

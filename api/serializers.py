@@ -1,4 +1,6 @@
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password as django_validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -84,7 +86,7 @@ class SakinPlakaSerializer(serializers.ModelSerializer):
                     {'daire_id': f'{daire} dairesine atanmış bir site sakini bulunmuyor.'}
                 )
             attrs['sakin'] = daire.sakin
-        elif sakin is None:
+        elif sakin is None and self.instance is None:
             raise serializers.ValidationError(
                 {'sakin': 'Site sakini veya daire seçimi zorunludur.'}
             )
@@ -186,7 +188,10 @@ class DaireSerializer(serializers.ModelSerializer):
 
 
 class KullaniciOlusturSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, min_length=4)
+    password = serializers.CharField(write_only=True, min_length=8)
+    password_confirm = serializers.CharField(
+        write_only=True, required=False, allow_blank=True
+    )
     daire_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     ad_soyad = serializers.ReadOnlyField()
     role_display = serializers.CharField(source='get_role_display', read_only=True)
@@ -199,6 +204,7 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
             'id',
             'username',
             'password',
+            'password_confirm',
             'first_name',
             'last_name',
             'ad_soyad',
@@ -209,6 +215,19 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
             'daire',
             'plakalar',
         )
+
+    def validate_password(self, value):
+        if len(value) < 8:
+            raise serializers.ValidationError('Şifre en az 8 karakter olmalıdır.')
+        if not any(ch.isalpha() for ch in value):
+            raise serializers.ValidationError('Şifre en az 1 harf içermelidir.')
+        if not any(ch.isdigit() for ch in value):
+            raise serializers.ValidationError('Şifre en az 1 rakam içermelidir.')
+        try:
+            django_validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages))
+        return value
 
     def validate_role(self, value):
         izinli = (
@@ -223,6 +242,11 @@ class KullaniciOlusturSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        password_confirm = attrs.pop('password_confirm', None)
+        if password_confirm is not None and attrs.get('password') != password_confirm:
+            raise serializers.ValidationError(
+                {'password_confirm': 'Şifreler birbiriyle eşleşmiyor.'}
+            )
         daire_id = attrs.get('daire_id')
         role = attrs.get('role')
         if daire_id is not None:
@@ -277,6 +301,7 @@ class AidatSerializer(serializers.ModelSerializer):
             'daire_bilgi',
             'donem',
             'tutar',
+            'aciklama',
             'odendi_mi',
             'odeme_tarihi',
             'olusturma_tarihi',
@@ -359,7 +384,7 @@ class DuyuruSerializer(serializers.ModelSerializer):
     olusturan_ad_soyad = serializers.CharField(
         source='olusturan.ad_soyad', read_only=True, default='Site Yönetimi'
     )
-    yayin_tarihi = serializers.DateTimeField(required=False)
+    yayin_tarihi = serializers.DateTimeField(read_only=True)
 
     class Meta:
         model = Duyuru
@@ -374,12 +399,15 @@ class DuyuruSerializer(serializers.ModelSerializer):
             'olusturan_ad_soyad',
             'yayin_tarihi',
         )
-        read_only_fields = ('olusturan',)
+        read_only_fields = ('olusturan', 'yayin_tarihi')
 
     def create(self, validated_data):
-        if 'yayin_tarihi' not in validated_data:
-            validated_data['yayin_tarihi'] = timezone.now()
+        validated_data['yayin_tarihi'] = timezone.now()
         return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data['yayin_tarihi'] = timezone.now()
+        return super().update(instance, validated_data)
 
 
 class ZiyaretciKaydiSerializer(serializers.ModelSerializer):
@@ -408,6 +436,7 @@ class ZiyaretciKaydiSerializer(serializers.ModelSerializer):
             'daire_bilgi',
             'ziyaret_nedeni',
             'ziyaret_nedeni_display',
+            'aciklama',
             'giris_saati',
             'cikis_saati',
             'iceride_mi',

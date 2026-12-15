@@ -26,6 +26,7 @@ from api.views.yonetici import (
     YoneticiAidatOdemeDurumuAPIView,
     YoneticiAidatPdfAPIView,
     YoneticiArizaAtaAPIView,
+    YoneticiArizaDeleteAPIView,
     YoneticiArizaListAPIView,
     YoneticiArizaNotDuzenleAPIView,
     YoneticiDaireListCreateAPIView,
@@ -33,6 +34,7 @@ from api.views.yonetici import (
     YoneticiDuyuruDetailAPIView,
     YoneticiDuyuruDurumAPIView,
     YoneticiDuyuruListCreateAPIView,
+    YoneticiKullaniciDeleteAPIView,
     YoneticiKullaniciListCreateAPIView,
     YoneticiPlakaDeleteAPIView,
     YoneticiPlakaListCreateAPIView,
@@ -50,6 +52,11 @@ urlpatterns = [
     path('yonetici/dashboard/', YoneticiDashboardAPIView.as_view(), name='yonetici-dashboard'),
     path('yonetici/daireler/', YoneticiDaireListCreateAPIView.as_view(), name='yonetici-daireler'),
     path('yonetici/kullanicilar/', YoneticiKullaniciListCreateAPIView.as_view(), name='yonetici-kullanicilar'),
+    path(
+        'yonetici/kullanicilar/<int:pk>/',
+        YoneticiKullaniciDeleteAPIView.as_view(),
+        name='yonetici-kullanici-sil',
+    ),
     path('yonetici/aidatlar/', YoneticiAidatListCreateAPIView.as_view(), name='yonetici-aidatlar'),
     path('yonetici/aidatlar/pdf/', YoneticiAidatPdfAPIView.as_view(), name='yonetici-aidat-pdf'),
     path(
@@ -58,6 +65,11 @@ urlpatterns = [
         name='yonetici-aidat-odeme-durumu',
     ),
     path('yonetici/arizalar/', YoneticiArizaListAPIView.as_view(), name='yonetici-arizalar'),
+    path(
+        'yonetici/arizalar/<int:pk>/',
+        YoneticiArizaDeleteAPIView.as_view(),
+        name='yonetici-ariza-sil',
+    ),
     path('yonetici/arizalar/<int:pk>/ata/', YoneticiArizaAtaAPIView.as_view(), name='yonetici-ariza-ata'),
     path(
         'yonetici/arizalar/<int:pk>/not-duzenle/',

@@ -6,7 +6,7 @@ from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, ZiyaretciKayd
 
 
 class Command(BaseCommand):
-    help = 'Site Yönetim Sistemi için gerçek yönetici (Ahmetbnl) ve 4 blok x 40 daire (160 daire) kurulumunu yapar.'
+    help = 'Site Yönetim Sistemi için genel yönetici (admin) ve 4 blok x 40 daire (160 daire) kurulumunu yapar.'
 
     BLOKLAR = ('A Blok', 'B Blok', 'C Blok', 'D Blok')
     DAIRE_BASLANGIC = 1
@@ -32,19 +32,20 @@ class Command(BaseCommand):
                 self.style.WARNING('Veritabanındaki tüm eski/demo kayıtlar temizlendi.')
             )
 
-        # 1. Tek gerçek yönetici hesabı: Ahmetbnl / 5151
+        # 1. Genel kurumsal yönetici hesabı: admin / 5151
         yonetici, created = CustomUser.objects.get_or_create(
-            username='Ahmetbnl',
+            username='admin',
             defaults={
-                'first_name': 'Ahmet',
-                'last_name': '',
+                'first_name': 'Site',
+                'last_name': 'Yöneticisi',
                 'role': CustomUser.Role.YONETICI,
                 'is_staff': True,
                 'is_superuser': True,
                 'is_active': True,
             },
         )
-        yonetici.first_name = 'Ahmet'
+        yonetici.first_name = 'Site'
+        yonetici.last_name = 'Yöneticisi'
         yonetici.role = CustomUser.Role.YONETICI
         yonetici.is_staff = True
         yonetici.is_superuser = True

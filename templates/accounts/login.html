@@ -3,7 +3,12 @@
 {% block title %}Giriş Yap - Site Yönetim Sistemi{% endblock %}
 
 {% block auth_content %}
-<div class="login-page d-flex align-items-center py-4 py-md-5">
+<div class="login-page d-flex align-items-center py-4 py-md-5 position-relative">
+    <div class="position-absolute top-0 end-0 p-3">
+        <button type="button" class="mobile-menu-btn" data-theme-toggle title="Açık / Koyu Tema" aria-label="Tema Değiştir">
+            <i class="bi bi-moon-stars-fill fs-5" data-theme-icon></i>
+        </button>
+    </div>
     <div class="container">
         <div class="row justify-content-center">
             <div class="col-12 col-sm-10 col-md-7 col-lg-5">
@@ -26,7 +31,8 @@
 
                 <div class="card login-card mb-4">
                     <div class="card-body p-4 p-md-4">
-                        <h2 class="h5 fw-bold mb-3 text-slate">Hesabınıza Giriş Yapın</h2>
+                        <h2 class="h5 fw-bold mb-1 text-slate">Hesabınıza Giriş Yapın</h2>
+                        <p class="text-muted small mb-3">Kullanıcı adınız ve şifrenizle rolünüze tanımlı yönetim paneline erişin.</p>
 
                         {% if form.non_field_errors %}
                             <div class="alert alert-danger small" role="alert">
@@ -36,7 +42,7 @@
                             </div>
                         {% endif %}
 
-                        <form method="post" novalidate>
+                        <form method="post" id="login-form" novalidate>
                             {% csrf_token %}
                             <div class="mb-3">
                                 <label for="{{ form.username.id_for_label }}" class="form-label fw-medium">
@@ -52,7 +58,12 @@
                                 <label for="{{ form.password.id_for_label }}" class="form-label fw-medium">
                                     {{ form.password.label }}
                                 </label>
-                                {{ form.password }}
+                                <div class="password-input-wrap">
+                                    {{ form.password }}
+                                    <button type="button" class="password-toggle-btn" data-toggle-password="#{{ form.password.id_for_label }}" aria-label="Şifreyi göster veya gizle">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
                                 {% if form.password.errors %}
                                     <div class="text-danger small mt-1">{{ form.password.errors.0 }}</div>
                                 {% endif %}
@@ -64,6 +75,44 @@
                         </form>
                     </div>
                 </div>
+
+                {% if demo_quick_login %}
+                    <div class="demo-login-box mb-3">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <span class="fw-bold small text-slate">
+                                <i class="bi bi-lightning-charge-fill"></i> Tek Tıkla Demo Girişi
+                            </span>
+                            <span class="badge badge-status badge-slate-soft">Şifre: 5151</span>
+                        </div>
+                        <p class="text-muted small mb-2">Rol seçerek bilgileri otomatik doldurun, ardından Giriş Yap butonuna basın.</p>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <button type="button" class="btn-demo-role" data-demo-username="admin" data-demo-password="5151">
+                                    <span class="fw-semibold small"><i class="bi bi-shield-fill-check text-slate me-1"></i>Yönetici</span>
+                                    <small class="text-muted">admin</small>
+                                </button>
+                            </div>
+                            <div class="col-6">
+                                <button type="button" class="btn-demo-role" data-demo-username="guvenlik1" data-demo-password="5151">
+                                    <span class="fw-semibold small"><i class="bi bi-person-badge text-slate me-1"></i>Güvenlik</span>
+                                    <small class="text-muted">guvenlik1</small>
+                                </button>
+                            </div>
+                            <div class="col-6">
+                                <button type="button" class="btn-demo-role" data-demo-username="sakin1" data-demo-password="5151">
+                                    <span class="fw-semibold small"><i class="bi bi-house-door text-slate me-1"></i>Site Sakini</span>
+                                    <small class="text-muted">sakin1</small>
+                                </button>
+                            </div>
+                            <div class="col-6">
+                                <button type="button" class="btn-demo-role" data-demo-username="gorevli1" data-demo-password="5151">
+                                    <span class="fw-semibold small"><i class="bi bi-tools text-slate me-1"></i>Görevli</span>
+                                    <small class="text-muted">gorevli1</small>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
         </div>
     </div>

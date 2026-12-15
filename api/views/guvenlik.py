@@ -65,7 +65,6 @@ class GuvenlikZiyaretciListCreateAPIView(APIView):
         if search:
             q_filtre = (
                 Q(plaka__icontains=search)
-                | Q(ad_soyad__icontains=search)
                 | Q(daire__blok__icontains=search)
             )
             if search.isdigit():
@@ -110,11 +109,14 @@ class GuvenlikPlakaListCreateAPIView(APIView):
 
     def get(self, request):
         search = request.query_params.get('search', '').strip()
+        sakin_id = request.query_params.get('sakin', '').strip()
         plakalar = (
             SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik')
             .prefetch_related('sakin__daireler')
             .order_by('-id')
         )
+        if sakin_id.isdigit():
+            plakalar = plakalar.filter(sakin_id=int(sakin_id))
         if search:
             q_filtre = (
                 Q(plaka__icontains=search)
@@ -145,6 +147,29 @@ class GuvenlikPlakaListCreateAPIView(APIView):
 
 class GuvenlikPlakaDeleteAPIView(APIView):
     permission_classes = (IsAuthenticated, IsGuvenlik)
+
+    def get(self, request, pk):
+        sp = get_object_or_404(
+            SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik').prefetch_related(
+                'sakin__daireler'
+            ),
+            pk=pk,
+        )
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
+
+    def put(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        serializer = SakinPlakaSerializer(sp, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save()
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        serializer = SakinPlakaSerializer(sp, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save()
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
 
     def delete(self, request, pk):
         sp = get_object_or_404(SakinPlaka, pk=pk)

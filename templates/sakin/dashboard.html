@@ -56,14 +56,8 @@
         <div class="kpi-card kpi-slate">
             <div class="d-flex justify-content-between align-items-start mb-2">
                 <div class="text-muted small fw-medium">Son Site Duyurusu</div>
-                {% if son_duyuru %}
-                    {% if son_duyuru.onem_derecesi == 'acil' %}
-                        <span class="badge-status badge-acil">Acil</span>
-                    {% elif son_duyuru.onem_derecesi == 'onemli' %}
-                        <span class="badge-status badge-onemli">Önemli</span>
-                    {% else %}
-                        <span class="badge-status badge-normal-soft">Normal</span>
-                    {% endif %}
+                {% if son_duyuru and son_duyuru.onem_derecesi != 'normal' %}
+                    <span class="badge-status badge-onemli">Önemli</span>
                 {% endif %}
             </div>
             {% if son_duyuru %}

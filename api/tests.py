@@ -571,3 +571,272 @@ class RestApiTestCase(APITestCase):
         self.assertEqual([d['id'] for d in s_list_sonra.data], [eski.id, guncel.id])
         s_ozet = self.client.get(reverse('api:sakin-ozet'))
         self.assertEqual(s_ozet.data['son_duyuru']['id'], eski.id)
+
+    def test_sakin_plaka_put_patch_crud_ve_sifre_dogrulama_api(self):
+        sp1 = SakinPlaka.objects.create(sakin=self.sakin1, plaka='34 OLD 111', arac_bilgisi='Clio')
+        sp2 = SakinPlaka.objects.create(sakin=self.sakin1, plaka='34 DUP 222')
+
+        # Sakin güncelleyemez (403)
+        self._login_and_auth(self.sakin1.username)
+        self.assertEqual(
+            self.client.patch(
+                reverse('api:yonetici-plaka-sil', args=[sp1.id]),
+                {'plaka': '34 HCK 999'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Yönetici PATCH ile plaka ve araç bilgisini günceller
+        self._login_and_auth(self.yonetici.username)
+        y_patch = self.client.patch(
+            reverse('api:yonetici-plaka-sil', args=[sp1.id]),
+            {'plaka': '34 ynt 333', 'arac_bilgisi': 'Renault Megane'},
+            format='json',
+        )
+        self.assertEqual(y_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(y_patch.data['plaka'], '34 YNT 333')
+        self.assertEqual(y_patch.data['arac_bilgisi'], 'Renault Megane')
+
+        # Çakışan plakaya güncelleme 400 döner
+        y_dup = self.client.patch(
+            reverse('api:yonetici-plaka-sil', args=[sp1.id]),
+            {'plaka': sp2.plaka},
+            format='json',
+        )
+        self.assertEqual(y_dup.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Güvenlik PUT ile günceller
+        self._login_and_auth(self.guvenlik.username)
+        g_put = self.client.put(
+            reverse('api:guvenlik-plaka-sil', args=[sp1.id]),
+            {'plaka': '34 guv 444', 'arac_bilgisi': 'Ford Focus'},
+            format='json',
+        )
+        self.assertEqual(g_put.status_code, status.HTTP_200_OK)
+        self.assertEqual(g_put.data['plaka'], '34 GUV 444')
+        self.assertEqual(g_put.data['arac_bilgisi'], 'Ford Focus')
+
+        # Yönetici kullanıcı oluşturmada şifre kuralları ve eşleşme doğrulaması
+        self._login_and_auth(self.yonetici.username)
+        bad_pw_short = self.client.post(
+            reverse('api:yonetici-kullanicilar'),
+            {
+                'username': 'zayif1',
+                'password': 'ab1',
+                'password_confirm': 'ab1',
+                'first_name': 'Ali',
+                'last_name': 'Can',
+                'role': 'sakin',
+            },
+            format='json',
+        )
+        self.assertEqual(bad_pw_short.status_code, status.HTTP_400_BAD_REQUEST)
+
+        bad_pw_mismatch = self.client.post(
+            reverse('api:yonetici-kullanicilar'),
+            {
+                'username': 'uyumsuz1',
+                'password': 'GucluSifre1',
+                'password_confirm': 'GucluSifre2',
+                'first_name': 'Ali',
+                'last_name': 'Can',
+                'role': 'sakin',
+            },
+            format='json',
+        )
+        self.assertEqual(bad_pw_mismatch.status_code, status.HTTP_400_BAD_REQUEST)
+
+        ok_user = self.client.post(
+            reverse('api:yonetici-kullanicilar'),
+            {
+                'username': 'uyumlu_sakin',
+                'password': 'GucluSifre1',
+                'password_confirm': 'GucluSifre1',
+                'first_name': 'Ali',
+                'last_name': 'Can',
+                'role': 'sakin',
+            },
+            format='json',
+        )
+        self.assertEqual(ok_user.status_code, status.HTTP_201_CREATED)
+
+    def test_yonetici_site_sakini_silme_api_ve_guvenlik_kontrolleri(self):
+        SakinPlaka.objects.create(sakin=self.sakin1, plaka='34 API 111')
+        SakinPlaka.objects.create(sakin=self.sakin1, plaka='34 API 222')
+        ariza = OrtakAlanArizasi.objects.create(
+            daire=self.daire_a2,
+            bildiren_kullanici=self.sakin1,
+            kategori=OrtakAlanArizasi.Kategori.ASANSOR,
+            konum_detay='A Blok',
+            aciklama='API sakin silme testi',
+        )
+
+        # Sakin yetkisiz -> 403
+        self._login_and_auth(self.sakin2.username)
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-kullanici-sil', args=[self.sakin1.pk])
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self._login_and_auth(self.yonetici.username)
+
+        # Kendi hesabını silemez -> 400
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-kullanici-sil', args=[self.yonetici.pk])
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Başka yönetici silinemez -> 403
+        diger_admin = CustomUser.objects.create_user(
+            username='admin_koruma',
+            password=self.sifre,
+            role=CustomUser.Role.YONETICI,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-kullanici-sil', args=[diger_admin.pk])
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Görevli hesabı sakin silme ucundan silinemez -> 400
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-kullanici-sil', args=[self.gorevli1.pk])
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Site sakini silinir -> 204, plakalar temizlenir ve daire boşalır
+        del_resp = self.client.delete(
+            reverse('api:yonetici-kullanici-sil', args=[self.sakin1.pk])
+        )
+        self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(CustomUser.objects.filter(pk=self.sakin1.pk).exists())
+        self.assertEqual(SakinPlaka.objects.filter(sakin_id=self.sakin1.pk).count(), 0)
+        self.daire_a2.refresh_from_db()
+        self.assertIsNone(self.daire_a2.sakin)
+        ariza.refresh_from_db()
+        self.assertIsNone(ariza.bildiren_kullanici)
+
+    def test_aidat_ve_ziyaretci_opsiyonel_aciklama_api(self):
+        self._login_and_auth(self.yonetici.username)
+        aidat_resp = self.client.post(
+            reverse('api:yonetici-aidatlar'),
+            {
+                'toplu': True,
+                'donem': 'Mayıs 2027',
+                'tutar': '1750.00',
+                'aciklama': 'Asansör revizyon katkısı',
+            },
+            format='json',
+        )
+        self.assertEqual(aidat_resp.status_code, status.HTTP_201_CREATED)
+        list_resp = self.client.get(
+            reverse('api:yonetici-aidatlar'), {'donem': 'Mayıs 2027'}
+        )
+        self.assertEqual(list_resp.data[0]['aciklama'], 'Asansör revizyon katkısı')
+
+        self._login_and_auth(self.guvenlik.username)
+        z_resp = self.client.post(
+            reverse('api:guvenlik-ziyaretciler'),
+            {
+                'giris_tipi': 'yaya',
+                'ad_soyad': 'Test Kurye',
+                'daire': self.daire_b1.id,
+                'ziyaret_nedeni': 'kurye',
+                'aciklama': 'Paket teslimatı',
+            },
+            format='json',
+        )
+        self.assertEqual(z_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(z_resp.data['aciklama'], 'Paket teslimatı')
+
+        # Yönetici dashboard API analitik verilerini (pasta + çubuk) eksiksiz döner
+        self._login_and_auth(self.yonetici.username)
+        dash_resp = self.client.get(reverse('api:yonetici-dashboard'))
+        self.assertEqual(dash_resp.status_code, status.HTTP_200_OK)
+        self.assertIn('analitik', dash_resp.data)
+        analitik = dash_resp.data['analitik']
+        self.assertIn('aidat_dagilim', analitik)
+        self.assertIn('blok_tahsilat', analitik)
+
+        # Çözülen ortak alan arızasını silme API kontrolleri
+        yeni_ariza = OrtakAlanArizasi.objects.create(
+            daire=self.daire_a2,
+            bildiren_kullanici=self.sakin1,
+            kategori=OrtakAlanArizasi.Kategori.ASANSOR,
+            konum_detay='A Blok',
+            aciklama='Henüz çözülmedi',
+            durum=OrtakAlanArizasi.Durum.YENI,
+        )
+        cozuldu_ariza = OrtakAlanArizasi.objects.create(
+            daire=self.daire_a2,
+            bildiren_kullanici=self.sakin1,
+            kategori=OrtakAlanArizasi.Kategori.KORIDOR_AYDINLATMA,
+            konum_detay='A Blok 2. Kat',
+            aciklama='Ampul değişti',
+            durum=OrtakAlanArizasi.Durum.COZULDU,
+            cozum_notu='Tamamlandı',
+        )
+
+        # Sakin yetkisiz -> 403
+        self._login_and_auth(self.sakin1.username)
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-ariza-sil', args=[cozuldu_ariza.pk])
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Yönetici çözülmemiş arızayı silemez -> 400
+        self._login_and_auth(self.yonetici.username)
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-ariza-sil', args=[yeni_ariza.pk])
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertTrue(OrtakAlanArizasi.objects.filter(pk=yeni_ariza.pk).exists())
+
+        # Yönetici çözülen arızayı silebilir -> 204
+        self.assertEqual(
+            self.client.delete(
+                reverse('api:yonetici-ariza-sil', args=[cozuldu_ariza.pk])
+            ).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertFalse(OrtakAlanArizasi.objects.filter(pk=cozuldu_ariza.pk).exists())
+
+    def test_duyuru_api_otomatik_yayin_tarihi_guncelleme(self):
+        self._login_and_auth(self.yonetici.username)
+        eski_tarih = timezone.now() - timedelta(days=10)
+        duyuru = Duyuru.objects.create(
+            baslik='Eski API Duyurusu',
+            icerik='İlk içerik',
+            onem_derecesi=Duyuru.OnemDerecesi.NORMAL,
+            olusturan=self.yonetici,
+            yayin_tarihi=eski_tarih,
+        )
+
+        # Düzenleme isteği manuel tarih gönderse bile backend anlık zamanı atar
+        patch_resp = self.client.patch(
+            reverse('api:yonetici-duyuru-detay', args=[duyuru.pk]),
+            {
+                'baslik': 'Güncellenmiş Önemli Duyuru',
+                'onem_derecesi': 'onemli',
+                'yayin_tarihi': '2020-01-01T00:00:00Z',
+            },
+            format='json',
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        duyuru.refresh_from_db()
+        self.assertEqual(duyuru.onem_derecesi, Duyuru.OnemDerecesi.ONEMLI)
+        self.assertGreater(duyuru.yayin_tarihi, eski_tarih)

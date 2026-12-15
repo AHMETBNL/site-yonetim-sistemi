@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -9,6 +10,35 @@ from accounts.decorators import role_required
 from accounts.models import CustomUser
 from yonetim.forms import SakinPlakaForm, ZiyaretciKaydiForm
 from yonetim.models import Daire, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
+
+
+def _is_ajax(request):
+    return (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
+
+def _serialize_sakin_plakalari_personel(sakin):
+    ilk_daire = sakin.daireler.order_by('blok', 'daire_no').first()
+    plakalar = list(sakin.plakalar.all().order_by('id'))
+    return {
+        'sakin_id': sakin.id,
+        'ad_soyad': sakin.ad_soyad,
+        'daire': str(ilk_daire) if ilk_daire else 'Daire atanmamış',
+        'ekle_url': reverse('personel:sakin_plaka_ekle'),
+        'fetch_url': reverse('personel:sakin_plakalari_json', args=[sakin.pk]),
+        'plakalar': [
+            {
+                'id': sp.id,
+                'plaka': sp.plaka,
+                'arac_bilgisi': sp.arac_bilgisi,
+                'update_url': reverse('personel:sakin_plaka_guncelle', args=[sp.pk]),
+                'delete_url': reverse('personel:sakin_plaka_sil', args=[sp.pk]),
+            }
+            for sp in plakalar
+        ],
+    }
 
 
 def _guvenlik_paneli_baglam(request, ziyaretci_form=None, plaka_form=None):
@@ -23,7 +53,6 @@ def _guvenlik_paneli_baglam(request, ziyaretci_form=None, plaka_form=None):
     if arama:
         q_filtre = (
             Q(plaka__icontains=arama)
-            | Q(ad_soyad__icontains=arama)
             | Q(daire__blok__icontains=arama)
         )
         if arama.isdigit():
@@ -80,15 +109,36 @@ def _guvenlik_paneli_baglam(request, ziyaretci_form=None, plaka_form=None):
     )
 
     kayitli_plakalar_data = {}
+    sakin_plakalari_data = {}
     for sp in tum_kayitli_plakalar:
         ilk_daire = sp.sakin.daireler.order_by('blok', 'daire_no').first()
+        daire_str = str(ilk_daire) if ilk_daire else 'Daire atanmamış'
         kayitli_plakalar_data[sp.plaka] = {
             'plaka_id': sp.id,
             'sakin_ad_soyad': sp.sakin.ad_soyad,
             'daire_id': ilk_daire.id if ilk_daire else None,
-            'daire_baslik': str(ilk_daire) if ilk_daire else 'Daire atanmamış',
+            'daire_baslik': daire_str,
             'arac_bilgisi': sp.arac_bilgisi,
         }
+        sakin_key = str(sp.sakin_id)
+        if sakin_key not in sakin_plakalari_data:
+            sakin_plakalari_data[sakin_key] = {
+                'sakin_id': sp.sakin_id,
+                'ad_soyad': sp.sakin.ad_soyad,
+                'daire': daire_str,
+                'ekle_url': reverse('personel:sakin_plaka_ekle'),
+                'fetch_url': reverse('personel:sakin_plakalari_json', args=[sp.sakin_id]),
+                'plakalar': [],
+            }
+        sakin_plakalari_data[sakin_key]['plakalar'].append(
+            {
+                'id': sp.id,
+                'plaka': sp.plaka,
+                'arac_bilgisi': sp.arac_bilgisi,
+                'update_url': reverse('personel:sakin_plaka_guncelle', args=[sp.pk]),
+                'delete_url': reverse('personel:sakin_plaka_sil', args=[sp.pk]),
+            }
+        )
 
     return {
         'form': ziyaretci_form or ZiyaretciKaydiForm(),
@@ -100,6 +150,7 @@ def _guvenlik_paneli_baglam(request, ziyaretci_form=None, plaka_form=None):
         'sakin_plakalar': sakin_plakalar,
         'sakinli_daireler': sakinli_daireler,
         'kayitli_plakalar_data': kayitli_plakalar_data,
+        'sakin_plakalari_data': sakin_plakalari_data,
         'aktif_sayisi': ZiyaretciKaydi.objects.filter(cikis_saati__isnull=True).count(),
     }
 
@@ -230,7 +281,7 @@ def ziyaretci_ekle(request):
         kayit.save()
         messages.success(
             request,
-            f'{kayit.ad_soyad} için {kayit.get_giris_tipi_display().lower()} giriş kaydı oluşturuldu.',
+            f'{kayit.daire} için {kayit.get_giris_tipi_display().lower()} ({kayit.get_ziyaret_nedeni_display()}) giriş kaydı oluşturuldu.',
         )
         return redirect('personel:panel')
 
@@ -246,11 +297,25 @@ def ziyaretci_ekle(request):
 
 
 @role_required(CustomUser.Role.GUVENLIK)
+def sakin_plakalari_json(request, sakin_id):
+    """Belirli bir site sakininin güncel tüm plakalarını JSON döndürür."""
+    sakin = get_object_or_404(
+        CustomUser.objects.prefetch_related('daireler', 'plakalar'),
+        pk=sakin_id,
+        role=CustomUser.Role.SAKIN,
+    )
+    return JsonResponse(_serialize_sakin_plakalari_personel(sakin))
+
+
+@role_required(CustomUser.Role.GUVENLIK)
 @require_POST
 def sakin_plaka_ekle(request):
     """Güvenlik personelinin site sakinine yeni araç plakası tanımlaması."""
     post_data = request.POST.copy()
     daire_id = (post_data.get('daire_id') or '').strip()
+    sakin_id_param = (post_data.get('sakin_id') or '').strip()
+    if sakin_id_param and not post_data.get('sakin'):
+        post_data['sakin'] = sakin_id_param
     if daire_id and not post_data.get('sakin'):
         daire = Daire.objects.select_related('sakin').filter(pk=daire_id).first()
         if daire and daire.sakin_id:
@@ -261,15 +326,26 @@ def sakin_plaka_ekle(request):
         sp = form.save(commit=False)
         sp.kaydeden_guvenlik = request.user
         sp.save()
-        messages.success(
-            request,
-            f'#{sp.id} {sp.plaka} plakası {sp.sakin.ad_soyad} adına kaydedildi.',
-        )
+        mesaj = f'#{sp.id} {sp.plaka} plakası {sp.sakin.ad_soyad} adına kaydedildi.'
+        if _is_ajax(request):
+            return JsonResponse(
+                {
+                    'ok': True,
+                    'message': mesaj,
+                    'data': _serialize_sakin_plakalari_personel(sp.sakin),
+                }
+            )
+        messages.success(request, mesaj)
         return redirect('personel:panel')
 
-    for hatalar in form.errors.values():
-        for hata in hatalar:
-            messages.error(request, hata)
+    hata_list = [hata for hatalar in form.errors.values() for hata in hatalar]
+    if _is_ajax(request):
+        return JsonResponse(
+            {'ok': False, 'error': hata_list[0] if hata_list else 'Geçersiz plaka bilgisi.'},
+            status=400,
+        )
+    for hata in hata_list:
+        messages.error(request, hata)
 
     return render(
         request,
@@ -280,12 +356,62 @@ def sakin_plaka_ekle(request):
 
 @role_required(CustomUser.Role.GUVENLIK)
 @require_POST
+def sakin_plaka_guncelle(request, pk):
+    """Güvenlik personelinin kayıtlı plaka bilgisini güncellemesi."""
+    sp = get_object_or_404(SakinPlaka.objects.select_related('sakin'), pk=pk)
+    plaka = (request.POST.get('plaka') or '').strip().upper()
+    arac_bilgisi = (request.POST.get('arac_bilgisi') or '').strip()
+
+    hata = None
+    mesaj = None
+    if not plaka:
+        hata = 'Plaka bilgisi boş bırakılamaz.'
+    elif SakinPlaka.objects.filter(plaka=plaka).exclude(pk=sp.pk).exists():
+        hata = f'{plaka} plakası başka bir kayıtta zaten tanımlı.'
+    else:
+        sp.plaka = plaka
+        sp.arac_bilgisi = arac_bilgisi
+        sp.save(update_fields=['plaka', 'arac_bilgisi'])
+        mesaj = f'#{sp.id} plaka kaydı "{sp.plaka}" olarak güncellendi.'
+
+    if _is_ajax(request):
+        if hata:
+            return JsonResponse({'ok': False, 'error': hata}, status=400)
+        return JsonResponse(
+            {
+                'ok': True,
+                'message': mesaj,
+                'data': _serialize_sakin_plakalari_personel(sp.sakin),
+            }
+        )
+
+    if hata:
+        messages.error(request, hata)
+    else:
+        messages.success(request, mesaj)
+    return redirect('personel:panel')
+
+
+@role_required(CustomUser.Role.GUVENLIK)
+@require_POST
 def sakin_plaka_sil(request, pk):
     """Güvenlik personelinin kayıtlı plaka kaydını silmesi."""
-    sp = get_object_or_404(SakinPlaka, pk=pk)
+    sp = get_object_or_404(SakinPlaka.objects.select_related('sakin'), pk=pk)
+    sakin = sp.sakin
     plaka_kodu = sp.plaka
     sp.delete()
-    messages.info(request, f'{plaka_kodu} plaka kaydı silindi.')
+    mesaj = f'{plaka_kodu} plaka kaydı silindi.'
+
+    if _is_ajax(request):
+        return JsonResponse(
+            {
+                'ok': True,
+                'message': mesaj,
+                'data': _serialize_sakin_plakalari_personel(sakin),
+            }
+        )
+
+    messages.info(request, mesaj)
     return redirect('personel:panel')
 
 
@@ -297,7 +423,7 @@ def ziyaretci_cikis(request, pk):
     if kayit.cikis_saati is None:
         kayit.cikis_saati = timezone.now()
         kayit.save(update_fields=['cikis_saati'])
-        messages.success(request, f'{kayit.ad_soyad} için çıkış kaydı işlendi.')
+        messages.success(request, f'{kayit.daire} için çıkış kaydı işlendi.')
     else:
-        messages.info(request, f'{kayit.ad_soyad} daha önce çıkış yapmış.')
+        messages.info(request, f'{kayit.daire} kaydı için çıkış zaten işlenmiş.')
     return redirect('personel:panel')

@@ -22,6 +22,7 @@ from api.serializers import (
     ZiyaretciKaydiSerializer,
 )
 from api.utils import normalize_blok_filter
+from yonetim.analytics import get_yonetici_analytics
 from yonetim.models import Aidat, Daire, Duyuru, OrtakAlanArizasi, SakinPlaka, ZiyaretciKaydi
 from yonetim.pdf_utils import build_aidat_pdf_response, filter_aidat_queryset
 
@@ -67,6 +68,7 @@ class YoneticiDashboardAPIView(APIView):
                 'icerideki_ziyaretci_sayisi': ZiyaretciKaydi.objects.filter(
                     cikis_saati__isnull=True
                 ).count(),
+                'analitik': get_yonetici_analytics(),
             },
             status=status.HTTP_200_OK,
         )
@@ -123,6 +125,35 @@ class YoneticiKullaniciListCreateAPIView(APIView):
         )
 
 
+class YoneticiKullaniciDeleteAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+
+    def delete(self, request, pk):
+        hedef = get_object_or_404(CustomUser, pk=pk)
+        if hedef.pk == request.user.pk:
+            return Response(
+                {'detail': 'Kendi hesabınızı silemezsiniz.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if hedef.role == CustomUser.Role.YONETICI or hedef.is_superuser or hedef.is_staff:
+            return Response(
+                {'detail': 'Yönetici rolündeki hesaplar silinemez.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if hedef.role != CustomUser.Role.SAKIN:
+            return Response(
+                {'detail': 'Bu işlem yalnızca site sakini hesapları için kullanılabilir.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            Daire.objects.filter(sakin=hedef).update(sakin=None)
+            SakinPlaka.objects.filter(sakin=hedef).delete()
+            hedef.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class YoneticiAidatListCreateAPIView(APIView):
     permission_classes = (IsAuthenticated, IsYonetici)
 
@@ -137,6 +168,7 @@ class YoneticiAidatListCreateAPIView(APIView):
         if toplu:
             donem = str(request.data.get('donem', '')).strip()
             tutar_raw = request.data.get('tutar')
+            aciklama = str(request.data.get('aciklama', '') or '').strip()[:255]
             blok = normalize_blok_filter(str(request.data.get('blok', '')))
 
             if not donem:
@@ -174,7 +206,7 @@ class YoneticiAidatListCreateAPIView(APIView):
                 )
             )
             yeni_aidatlar = [
-                Aidat(daire=d, donem=donem, tutar=tutar)
+                Aidat(daire=d, donem=donem, tutar=tutar, aciklama=aciklama)
                 for d in daireler
                 if d.id not in mevcut_idler
             ]
@@ -222,7 +254,10 @@ class YoneticiAidatPdfAPIView(APIView):
     renderer_classes = (BinaryPdfRenderer, JSONRenderer)
 
     def get(self, request):
-        return build_aidat_pdf_response(request.query_params)
+        return build_aidat_pdf_response(
+            request.query_params,
+            olusturan_adi=request.user.ad_soyad,
+        )
 
 
 class YoneticiArizaListAPIView(APIView):
@@ -285,6 +320,20 @@ class YoneticiArizaNotDuzenleAPIView(APIView):
         )
 
 
+class YoneticiArizaDeleteAPIView(APIView):
+    permission_classes = (IsAuthenticated, IsYonetici)
+
+    def delete(self, request, pk):
+        ariza = get_object_or_404(OrtakAlanArizasi, pk=pk)
+        if ariza.durum != OrtakAlanArizasi.Durum.COZULDU:
+            return Response(
+                {'detail': 'Yalnızca çözüldü durumundaki ortak alan arızaları silinebilir.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ariza.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class YoneticiDuyuruListCreateAPIView(APIView):
     permission_classes = (IsAuthenticated, IsYonetici)
 
@@ -311,24 +360,16 @@ class YoneticiDuyuruDetailAPIView(APIView):
 
     def put(self, request, pk):
         duyuru = get_object_or_404(Duyuru, pk=pk)
-        eski_aktif = duyuru.aktif_mi
         serializer = DuyuruSerializer(duyuru, data=request.data)
         serializer.is_valid(raise_exception=True)
         duyuru = serializer.save()
-        if not eski_aktif and duyuru.aktif_mi and 'yayin_tarihi' not in request.data:
-            duyuru.yayin_tarihi = timezone.now()
-            duyuru.save(update_fields=['yayin_tarihi'])
         return Response(DuyuruSerializer(duyuru).data, status=status.HTTP_200_OK)
 
     def patch(self, request, pk):
         duyuru = get_object_or_404(Duyuru, pk=pk)
-        eski_aktif = duyuru.aktif_mi
         serializer = DuyuruSerializer(duyuru, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         duyuru = serializer.save()
-        if not eski_aktif and duyuru.aktif_mi and 'yayin_tarihi' not in request.data:
-            duyuru.yayin_tarihi = timezone.now()
-            duyuru.save(update_fields=['yayin_tarihi'])
         return Response(DuyuruSerializer(duyuru).data, status=status.HTTP_200_OK)
 
     def delete(self, request, pk):
@@ -387,7 +428,6 @@ class YoneticiZiyaretciListAPIView(APIView):
         if search:
             q_filtre = (
                 Q(plaka__icontains=search)
-                | Q(ad_soyad__icontains=search)
                 | Q(daire__blok__icontains=search)
             )
             if search.isdigit():
@@ -420,11 +460,14 @@ class YoneticiPlakaListCreateAPIView(APIView):
 
     def get(self, request):
         search = request.query_params.get('search', '').strip()
+        sakin_id = request.query_params.get('sakin', '').strip()
         plakalar = (
             SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik')
             .prefetch_related('sakin__daireler')
             .order_by('-id')
         )
+        if sakin_id.isdigit():
+            plakalar = plakalar.filter(sakin_id=int(sakin_id))
         if search:
             q_filtre = (
                 Q(plaka__icontains=search)
@@ -455,6 +498,29 @@ class YoneticiPlakaListCreateAPIView(APIView):
 
 class YoneticiPlakaDeleteAPIView(APIView):
     permission_classes = (IsAuthenticated, IsYonetici)
+
+    def get(self, request, pk):
+        sp = get_object_or_404(
+            SakinPlaka.objects.select_related('sakin', 'kaydeden_guvenlik').prefetch_related(
+                'sakin__daireler'
+            ),
+            pk=pk,
+        )
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
+
+    def put(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        serializer = SakinPlakaSerializer(sp, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save()
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        sp = get_object_or_404(SakinPlaka, pk=pk)
+        serializer = SakinPlakaSerializer(sp, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        sp = serializer.save()
+        return Response(SakinPlakaSerializer(sp).data, status=status.HTTP_200_OK)
 
     def delete(self, request, pk):
         sp = get_object_or_404(SakinPlaka, pk=pk)

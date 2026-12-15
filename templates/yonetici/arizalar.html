@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Ortak Alan Arızaları - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'yonetici:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Genel Bakışa Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Ortak Alan Arıza Yönetimi{% endblock %}
 {% block page_subtitle %}Sakinlerin bildirdiği ortak alan arızalarını inceleyin ve apartman görevlisine atayın.{% endblock %}
 
@@ -47,7 +52,7 @@
                     <th>Açıklama / Çözüm Notu</th>
                     <th>Tarih</th>
                     <th>Durum</th>
-                    <th style="width: 280px;">Görevli Atama</th>
+                    <th style="width: 24%;">Görevli Atama</th>
                 </tr>
             </thead>
             <tbody>
@@ -66,7 +71,7 @@
                                 </div>
                             {% endif %}
                             {% if ariza.durum == 'cozuldu' %}
-                                <div class="mt-2">
+                                <div class="mt-2 d-flex flex-wrap gap-2">
                                     <button
                                         type="button"
                                         class="btn btn-outline-dark btn-sm"
@@ -77,6 +82,16 @@
                                         data-cozum-notu="{{ ariza.cozum_notu }}"
                                     >
                                         <i class="bi bi-pencil-square"></i> Çözüm Notunu Düzenle
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#arizaSilModal"
+                                        data-delete-url="{% url 'yonetici:ariza_sil' ariza.pk %}"
+                                        data-ariza-baslik="{{ ariza.get_kategori_display }} — {{ ariza.konum_detay }} ({{ ariza.daire }})"
+                                    >
+                                        <i class="bi bi-trash"></i> Sil
                                     </button>
                                 </div>
                             {% endif %}
@@ -138,17 +153,29 @@
                         <div class="mb-2">
                             <strong>Çözüm Notu:</strong> {{ ariza.cozum_notu|default:"Not girilmemiş." }}
                         </div>
-                        <button
-                            type="button"
-                            class="btn btn-outline-dark btn-sm w-100"
-                            data-bs-toggle="modal"
-                            data-bs-target="#cozumNotuModal"
-                            data-edit-url="{% url 'yonetici:ariza_cozum_notu_duzenle' ariza.pk %}"
-                            data-ariza-baslik="{{ ariza.get_kategori_display }} — {{ ariza.konum_detay }}"
-                            data-cozum-notu="{{ ariza.cozum_notu }}"
-                        >
-                            <i class="bi bi-pencil-square"></i> Çözüm Notunu Düzenle
-                        </button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                class="btn btn-outline-dark btn-sm flex-fill"
+                                data-bs-toggle="modal"
+                                data-bs-target="#cozumNotuModal"
+                                data-edit-url="{% url 'yonetici:ariza_cozum_notu_duzenle' ariza.pk %}"
+                                data-ariza-baslik="{{ ariza.get_kategori_display }} — {{ ariza.konum_detay }}"
+                                data-cozum-notu="{{ ariza.cozum_notu }}"
+                            >
+                                <i class="bi bi-pencil-square"></i> Çözüm Notunu Düzenle
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-outline-danger btn-sm"
+                                data-bs-toggle="modal"
+                                data-bs-target="#arizaSilModal"
+                                data-delete-url="{% url 'yonetici:ariza_sil' ariza.pk %}"
+                                data-ariza-baslik="{{ ariza.get_kategori_display }} — {{ ariza.konum_detay }} ({{ ariza.daire }})"
+                            >
+                                <i class="bi bi-trash"></i> Sil
+                            </button>
+                        </div>
                     </div>
                 {% endif %}
                 <div class="small text-muted mb-2">{{ ariza.olusturma_tarihi|date:"d.m.Y H:i" }}</div>
@@ -193,6 +220,36 @@
                     <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal">İptal</button>
                     <button type="submit" class="btn btn-emerald">
                         <i class="bi bi-check2-circle"></i> Kaydet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Çözülen Arıza Silme Onay Modalı -->
+<div class="modal fade" id="arizaSilModal" tabindex="-1" aria-labelledby="arizaSilModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" id="arizaSilForm" action="">
+                {% csrf_token %}
+                <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                <div class="modal-header bg-danger text-white">
+                    <h2 class="modal-title h6 fw-bold mb-0" id="arizaSilModalLabel">
+                        <i class="bi bi-trash me-1"></i> Çözülen Arızayı Sil
+                    </h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="fw-semibold mb-2" id="arizaSilModalBaslik"></div>
+                    <p class="small text-muted mb-0">
+                        Çözülen bu arıza kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-danger btn-touch">
+                        <i class="bi bi-trash"></i> Sil
                     </button>
                 </div>
             </form>

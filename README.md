@@ -85,7 +85,7 @@ python manage.py setup_initial_data --reset
 python manage.py runserver
 ```
 
-Tarayıcıdan `http://127.0.0.1:8000/login/` adresini açarak yönetici hesabıyla (`Ahmetbnl`) giriş yapabilir, ardından Site Sakini, Apartman Görevlisi ve Güvenlik Personeli hesaplarını yönetici panelinden oluşturabilirsiniz.
+Tarayıcıdan `http://127.0.0.1:8000/login/` adresini açarak yönetici hesabıyla (`admin` / `5151`) giriş yapabilir, ardından Site Sakini, Apartman Görevlisi ve Güvenlik Personeli hesaplarını yönetici panelinden oluşturabilirsiniz.
 
 ---
 

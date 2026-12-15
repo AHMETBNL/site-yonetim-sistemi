@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Duyurular - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'sakin:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Ana Sayfaya Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Site Duyuruları{% endblock %}
 {% block page_subtitle %}Site yönetimi tarafından yayınlanan tüm duyuruların kronolojik listesi.{% endblock %}
 
@@ -10,12 +15,8 @@
         <div class="app-card p-3 p-lg-4">
             <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-2">
                 <h2 class="h6 fw-bold mb-0">{{ duyuru.baslik }}</h2>
-                {% if duyuru.onem_derecesi == 'acil' %}
-                    <span class="badge-status badge-acil"><i class="bi bi-exclamation-octagon-fill"></i> Acil</span>
-                {% elif duyuru.onem_derecesi == 'onemli' %}
+                {% if duyuru.onem_derecesi == 'onemli' or duyuru.onem_derecesi == 'acil' %}
                     <span class="badge-status badge-onemli"><i class="bi bi-exclamation-circle-fill"></i> Önemli</span>
-                {% else %}
-                    <span class="badge-status badge-normal-soft"><i class="bi bi-info-circle-fill"></i> Normal</span>
                 {% endif %}
             </div>
             <p class="text-secondary mb-3">{{ duyuru.icerik|linebreaksbr }}</p>

@@ -36,6 +36,14 @@ class DaireForm(forms.ModelForm):
     def clean_blok(self):
         return self.cleaned_data['blok'].strip()
 
+    def full_clean(self):
+        super().full_clean()
+        for field_name in self.errors:
+            if field_name in self.fields:
+                css = self.fields[field_name].widget.attrs.get('class', '')
+                if 'is-invalid' not in css:
+                    self.fields[field_name].widget.attrs['class'] = f'{css} is-invalid'.strip()
+
 
 class KullaniciOlusturForm(forms.ModelForm):
     """Yöneticinin yeni site sakini, görevli, güvenlik veya yönetici ekleme formu."""
@@ -43,7 +51,21 @@ class KullaniciOlusturForm(forms.ModelForm):
     password = forms.CharField(
         label='Şifre',
         widget=forms.PasswordInput(
-            attrs={'class': 'form-control', 'placeholder': 'En az 8 karakter'}
+            attrs={
+                'class': 'form-control pe-5',
+                'placeholder': 'En az 8 karakter (harf + rakam)',
+                'autocomplete': 'new-password',
+            }
+        ),
+    )
+    password_confirm = forms.CharField(
+        label='Şifre Tekrar',
+        widget=forms.PasswordInput(
+            attrs={
+                'class': 'form-control pe-5',
+                'placeholder': 'Şifreyi tekrar girin',
+                'autocomplete': 'new-password',
+            }
         ),
     )
     daire = forms.ModelChoiceField(
@@ -59,16 +81,16 @@ class KullaniciOlusturForm(forms.ModelForm):
         fields = ['username', 'first_name', 'last_name', 'phone', 'role']
         widgets = {
             'username': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Örn: sakin5'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: sakin12'}
             ),
             'first_name': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Ad'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: Mehmet'}
             ),
             'last_name': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Soyad'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: Kaya'}
             ),
             'phone': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': '05XX XXX XX XX'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: 0532 000 00 00'}
             ),
             'role': forms.Select(attrs={'class': 'form-select'}),
         }
@@ -79,9 +101,36 @@ class KullaniciOlusturForm(forms.ModelForm):
         self.fields['last_name'].required = True
 
     def clean_password(self):
-        password = self.cleaned_data.get('password')
-        validate_password(password)
+        password = self.cleaned_data.get('password') or ''
+        if len(password) < 8:
+            raise forms.ValidationError('Şifre en az 8 karakter olmalıdır.')
+        if not any(ch.isalpha() for ch in password):
+            raise forms.ValidationError('Şifre en az 1 harf içermelidir.')
+        if not any(ch.isdigit() for ch in password):
+            raise forms.ValidationError('Şifre en az 1 rakam içermelidir.')
+        temp_user = CustomUser(
+            username=self.data.get('username', ''),
+            first_name=self.data.get('first_name', ''),
+            last_name=self.data.get('last_name', ''),
+        )
+        validate_password(password, user=temp_user)
         return password
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password = cleaned_data.get('password')
+        password_confirm = cleaned_data.get('password_confirm')
+        if password and password_confirm is not None and password != password_confirm:
+            self.add_error('password_confirm', 'Şifreler birbiriyle eşleşmiyor.')
+        return cleaned_data
+
+    def full_clean(self):
+        super().full_clean()
+        for field_name in self.errors:
+            if field_name in self.fields:
+                css = self.fields[field_name].widget.attrs.get('class', '')
+                if 'is-invalid' not in css:
+                    self.fields[field_name].widget.attrs['class'] = f'{css} is-invalid'.strip()
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -111,12 +160,26 @@ class TopluAidatForm(forms.Form):
         decimal_places=2,
         min_value=Decimal('0.01'),
         widget=forms.NumberInput(
-            attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '1500.00'}
+            attrs={'class': 'form-control', 'step': '0.01', 'placeholder': 'Örn: 1500.00'}
+        ),
+    )
+    aciklama = forms.CharField(
+        label='Açıklama / Not (Opsiyonel)',
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control',
+                'placeholder': 'Örn: Ocak ayı genel gider ve ısınma aidatı',
+            }
         ),
     )
 
     def clean_donem(self):
         return self.cleaned_data['donem'].strip()
+
+    def clean_aciklama(self):
+        return (self.cleaned_data.get('aciklama') or '').strip()
 
 
 class TekliAidatForm(forms.ModelForm):
@@ -124,14 +187,20 @@ class TekliAidatForm(forms.ModelForm):
 
     class Meta:
         model = Aidat
-        fields = ['daire', 'donem', 'tutar']
+        fields = ['daire', 'donem', 'tutar', 'aciklama']
         widgets = {
             'daire': forms.Select(attrs={'class': 'form-select'}),
             'donem': forms.TextInput(
                 attrs={'class': 'form-control', 'placeholder': 'Örn: Ocak 2027'}
             ),
             'tutar': forms.NumberInput(
-                attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '1500.00'}
+                attrs={'class': 'form-control', 'step': '0.01', 'placeholder': 'Örn: 1500.00'}
+            ),
+            'aciklama': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Örn: Ek bakım veya özel dönem notu (opsiyonel)',
+                }
             ),
         }
 
@@ -205,38 +274,47 @@ class ArizaGorevliAtaForm(forms.Form):
 class DuyuruForm(forms.ModelForm):
     """Yöneticinin duyuru oluşturma ve düzenleme formu."""
 
-    yayin_tarihi = forms.DateTimeField(
-        label='Yayın Tarihi',
-        widget=forms.DateTimeInput(
-            attrs={'class': 'form-control', 'type': 'datetime-local'},
-            format='%Y-%m-%dT%H:%M',
-        ),
-        input_formats=['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
+    onemli_mi = forms.BooleanField(
+        label='Önemli Duyuru',
+        required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
     )
 
     class Meta:
         model = Duyuru
-        fields = ['baslik', 'icerik', 'onem_derecesi', 'yayin_tarihi']
+        fields = ['baslik', 'icerik']
         widgets = {
             'baslik': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Duyuru başlığı'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: Asansör Periyodik Bakım Duyurusu'}
             ),
             'icerik': forms.Textarea(
-                attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Duyuru metni...'}
+                attrs={
+                    'class': 'form-control',
+                    'rows': 4,
+                    'placeholder': 'Örn: Cuma günü 10:00-12:00 saatleri arasında bakım çalışması yapılacaktır.',
+                }
             ),
-            'onem_derecesi': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if not self.instance.pk and not self.is_bound:
-            self.initial['yayin_tarihi'] = timezone.localtime(timezone.now()).strftime(
-                '%Y-%m-%dT%H:%M'
+        if self.instance.pk and not self.is_bound:
+            self.fields['onemli_mi'].initial = self.instance.onem_derecesi in (
+                Duyuru.OnemDerecesi.ONEMLI,
+                Duyuru.OnemDerecesi.ACIL,
             )
-        elif self.instance.pk and not self.is_bound:
-            self.initial['yayin_tarihi'] = timezone.localtime(
-                self.instance.yayin_tarihi
-            ).strftime('%Y-%m-%dT%H:%M')
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.onem_derecesi = (
+            Duyuru.OnemDerecesi.ONEMLI
+            if self.cleaned_data.get('onemli_mi')
+            else Duyuru.OnemDerecesi.NORMAL
+        )
+        instance.yayin_tarihi = timezone.now()
+        if commit:
+            instance.save()
+        return instance
 
 
 class ZiyaretciKaydiForm(forms.ModelForm):
@@ -244,11 +322,11 @@ class ZiyaretciKaydiForm(forms.ModelForm):
 
     class Meta:
         model = ZiyaretciKaydi
-        fields = ['giris_tipi', 'ad_soyad', 'plaka', 'daire', 'ziyaret_nedeni']
+        fields = ['giris_tipi', 'ad_soyad', 'plaka', 'daire', 'ziyaret_nedeni', 'aciklama']
         widgets = {
             'giris_tipi': forms.Select(attrs={'class': 'form-select', 'id': 'id_giris_tipi'}),
             'ad_soyad': forms.TextInput(
-                attrs={'class': 'form-control', 'placeholder': 'Ziyaretçinin adı soyadı'}
+                attrs={'class': 'form-control', 'placeholder': 'Örn: Ali Yılmaz'}
             ),
             'plaka': forms.TextInput(
                 attrs={
@@ -259,6 +337,12 @@ class ZiyaretciKaydiForm(forms.ModelForm):
             ),
             'daire': forms.Select(attrs={'class': 'form-select'}),
             'ziyaret_nedeni': forms.Select(attrs={'class': 'form-select'}),
+            'aciklama': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Örn: Kargo teslimatı, ön kayıtlı misafir notu (opsiyonel)',
+                }
+            ),
         }
 
     def __init__(self, *args, **kwargs):

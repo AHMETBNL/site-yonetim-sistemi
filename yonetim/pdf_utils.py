@@ -122,7 +122,11 @@ def filter_aidat_queryset(params):
     return aidatlar, filtre_ozeti
 
 
-def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
+def build_aidat_pdf_bytes(
+    aidat_queryset,
+    filtre_ozeti: str,
+    olusturan_adi: str = '',
+) -> bytes:
     """Filtrelenmiş aidat kayıtlarından Türkçe karakter destekli PDF baytları üretir."""
     font_reg, font_bold, currency_symbol = _register_unicode_fonts()
 
@@ -207,10 +211,12 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
     )
 
     rapor_tarihi = timezone.localtime(timezone.now()).strftime('%d.%m.%Y %H:%M')
+    olusturan_etiket = (olusturan_adi or '').strip() or 'Site Yönetimi'
 
     story = [
-        Paragraph('Site Aidat Durum Raporu', style_title),
+        Paragraph('Site Yönetim Sistemi — Site Aidat Durum Raporu', style_title),
         Paragraph(f'<b>Rapor Tarihi:</b> {escape(rapor_tarihi)}', style_meta),
+        Paragraph(f'<b>Raporu Oluşturan Yönetici:</b> {escape(olusturan_etiket)}', style_meta),
         Paragraph(f'<b>Uygulanan Filtreler:</b> {escape(filtre_ozeti)}', style_meta),
         Spacer(1, 6 * mm),
     ]
@@ -233,19 +239,34 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
         ]
     ]
 
+    odenmemis_satir_indeksleri: list[int] = []
     if kayitlar:
-        for aidat in kayitlar:
+        for row_idx, aidat in enumerate(kayitlar, start=1):
             toplam_tutar += aidat.tutar
             if aidat.odendi_mi:
                 odenen_sayisi += 1
                 odenen_tutar += aidat.tutar
                 durum_p = Paragraph('Ödendi', style_paid)
+                tutar_p = Paragraph(
+                    escape(format_tl(aidat.tutar, currency_symbol)),
+                    style_td_right,
+                )
             else:
                 odenmeyen_sayisi += 1
                 odenmeyen_tutar += aidat.tutar
-                durum_p = Paragraph('Ödenmedi', style_unpaid)
+                odenmemis_satir_indeksleri.append(row_idx)
+                durum_p = Paragraph('Ödenmedi / Gecikmiş', style_unpaid)
+                tutar_p = Paragraph(
+                    escape(format_tl(aidat.tutar, currency_symbol)),
+                    style_unpaid_right,
+                )
 
             sakin_ad = aidat.daire.sakin.ad_soyad if aidat.daire.sakin else 'Boş Daire'
+            donem_metni = aidat.donem
+            if aidat.aciklama:
+                donem_metni = f'{aidat.donem}<br/><font size="7" color="#64748B">{escape(aidat.aciklama)}</font>'
+            else:
+                donem_metni = escape(aidat.donem)
             odeme_tarih = (
                 timezone.localtime(aidat.odeme_tarihi).strftime('%d.%m.%Y %H:%M')
                 if aidat.odeme_tarihi
@@ -256,8 +277,8 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
                 [
                     Paragraph(escape(str(aidat.daire)), style_td),
                     Paragraph(escape(sakin_ad), style_td),
-                    Paragraph(escape(aidat.donem), style_td),
-                    Paragraph(escape(format_tl(aidat.tutar, currency_symbol)), style_td_right),
+                    Paragraph(donem_metni, style_td),
+                    tutar_p,
                     durum_p,
                     Paragraph(escape(odeme_tarih), style_td),
                 ]
@@ -296,6 +317,11 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
     if not kayitlar:
         stil_komutlari.append(('SPAN', (0, 1), (-1, 1)))
         stil_komutlari.append(('ALIGN', (0, 1), (-1, 1), 'CENTER'))
+    else:
+        for r_idx in odenmemis_satir_indeksleri:
+            stil_komutlari.append(
+                ('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#FEF2F2'))
+            )
 
     tablo.setStyle(TableStyle(stil_komutlari))
     story.append(tablo)
@@ -310,7 +336,7 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
     )
     ozet_tablo = Table(
         [
-            [Paragraph('Özet Bilgiler', ozet_baslik), ''],
+            [Paragraph('Toplamlar ve Özet Bilgiler', ozet_baslik), ''],
             [
                 Paragraph('Toplam Kayıt Sayısı', style_td),
                 Paragraph(
@@ -323,15 +349,15 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
                 Paragraph(format_tl(toplam_tutar, currency_symbol), style_td_right),
             ],
             [
-                Paragraph('Toplam Ödenen Tutar', style_paid),
+                Paragraph('Ödenen Toplam Tutar', style_paid),
                 Paragraph(escape(format_tl(odenen_tutar, currency_symbol)), style_paid_right),
             ],
             [
-                Paragraph('Toplam Ödenmeyen Tutar', style_unpaid),
+                Paragraph('Ödenmeyen / Gecikmiş Toplam Tutar', style_unpaid),
                 Paragraph(escape(format_tl(odenmeyen_tutar, currency_symbol)), style_unpaid_right),
             ],
         ],
-        colWidths=[70 * mm, 112 * mm],
+        colWidths=[76 * mm, 106 * mm],
     )
     ozet_tablo.setStyle(
         TableStyle(
@@ -362,10 +388,14 @@ def build_aidat_pdf_bytes(aidat_queryset, filtre_ozeti: str) -> bytes:
     return buffer.getvalue()
 
 
-def build_aidat_pdf_response(params) -> HttpResponse:
+def build_aidat_pdf_response(params, olusturan_adi: str = '') -> HttpResponse:
     """Query parametrelerine göre filtrelenmiş Aidat PDF indirme HttpResponse'u döndürür."""
     aidatlar, filtre_ozeti = filter_aidat_queryset(params)
-    pdf_bytes = build_aidat_pdf_bytes(aidatlar, filtre_ozeti)
+    pdf_bytes = build_aidat_pdf_bytes(
+        aidatlar,
+        filtre_ozeti,
+        olusturan_adi=olusturan_adi,
+    )
     zaman = timezone.localtime(timezone.now()).strftime('%Y%m%d-%H%M')
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = (

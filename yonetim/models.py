@@ -57,6 +57,12 @@ class Aidat(models.Model):
     )
     odendi_mi = models.BooleanField('Ödendi mi?', default=False, db_index=True)
     odeme_tarihi = models.DateTimeField('Ödeme Tarihi', null=True, blank=True)
+    aciklama = models.CharField(
+        'Açıklama / Not',
+        max_length=255,
+        blank=True,
+        default='',
+    )
     olusturma_tarihi = models.DateTimeField('Oluşturma Tarihi', auto_now_add=True)
 
     class Meta:
@@ -212,6 +218,12 @@ class ZiyaretciKaydi(models.Model):
         max_length=20,
         choices=ZiyaretNedeni.choices,
         default=ZiyaretNedeni.MISAFIR,
+    )
+    aciklama = models.CharField(
+        'Açıklama / Not',
+        max_length=255,
+        blank=True,
+        default='',
     )
     giris_saati = models.DateTimeField('Giriş Saati', auto_now_add=True)
     cikis_saati = models.DateTimeField('Çıkış Saati', null=True, blank=True, db_index=True)

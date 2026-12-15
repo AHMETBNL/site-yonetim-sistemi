@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Güvenlik Kayıtları - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'yonetici:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Genel Bakışa Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Güvenlik Giriş-Çıkış Kayıtları{% endblock %}
 {% block page_subtitle %}Güvenlik personelinin oluşturduğu ziyaretçi ve araç kayıtlarını plaka veya daireye göre izleyin (salt okunur).{% endblock %}
 
@@ -8,7 +13,7 @@
 <div class="app-card p-3 p-lg-4 mb-3">
     <form method="get" class="row g-2 align-items-end">
         <div class="col-12 col-md-4">
-            <label class="form-label small fw-semibold">Plaka, Ad Soyad veya Blok/Daire Ara</label>
+            <label class="form-label small fw-semibold">Plaka veya Blok/Daire Ara</label>
             <input type="text" name="q" value="{{ arama }}" class="form-control" placeholder="Örn: 34 ABC 123 veya A Blok">
         </div>
         <div class="col-12 col-md-3">
@@ -45,10 +50,9 @@
         <table class="table table-clean align-middle mb-0">
             <thead>
                 <tr>
-                    <th>Ziyaretçi</th>
-                    <th>Tip / Plaka</th>
+                    <th>Giriş Türü / Plaka</th>
+                    <th>Kategori</th>
                     <th>Gidilen Daire</th>
-                    <th>Neden</th>
                     <th>Giriş Saati</th>
                     <th>Çıkış Saati</th>
                     <th>Kaydeden</th>
@@ -57,23 +61,26 @@
             <tbody>
                 {% for kayit in kayitlar %}
                     <tr>
-                        <td class="fw-semibold">
-                            {{ kayit.ad_soyad }}
-                            {% if kayit.kayitli_sakin_araci %}
-                                <div class="mt-1">
-                                    <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
-                                </div>
-                            {% endif %}
+                        <td>
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                {% if kayit.giris_tipi == 'arac' %}
+                                    <span class="badge-status badge-slate-soft"><i class="bi bi-car-front"></i> Araç</span>
+                                    {% if kayit.plaka %}<span class="plate-pill">{{ kayit.plaka }}</span>{% endif %}
+                                    {% if kayit.kayitli_sakin_araci %}
+                                        <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="badge-status badge-slate-soft"><i class="bi bi-person-walking"></i> Yaya</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
-                            {% if kayit.giris_tipi == 'arac' %}
-                                <span class="plate-pill">{{ kayit.plaka }}</span>
-                            {% else %}
-                                <span class="badge-status badge-slate-soft">Yaya</span>
+                            <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                            {% if kayit.aciklama %}
+                                <div class="small text-muted mt-1">{{ kayit.aciklama }}</div>
                             {% endif %}
                         </td>
-                        <td>{{ kayit.daire }}</td>
-                        <td>{{ kayit.get_ziyaret_nedeni_display }}</td>
+                        <td class="fw-semibold">{{ kayit.daire }}</td>
                         <td class="small">{{ kayit.giris_saati|date:"d.m.Y H:i" }}</td>
                         <td>
                             {% if kayit.cikis_saati %}
@@ -86,7 +93,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center text-muted py-4">Arama kriterlerine uygun güvenlik kaydı bulunamadı.</td>
+                        <td colspan="6" class="text-center text-muted py-4">Arama kriterlerine uygun güvenlik kaydı bulunamadı.</td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -97,10 +104,18 @@
     <div class="d-lg-none">
         {% for kayit in kayitlar %}
             <div class="mobile-record-card">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <div>
-                        <div class="fw-bold">{{ kayit.ad_soyad }}</div>
-                        <small class="text-muted">{{ kayit.daire }} &bull; {{ kayit.get_ziyaret_nedeni_display }}</small>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        {% if kayit.giris_tipi == 'arac' %}
+                            <span class="badge-status badge-slate-soft"><i class="bi bi-car-front"></i> Araç</span>
+                            {% if kayit.plaka %}<span class="plate-pill">{{ kayit.plaka }}</span>{% endif %}
+                        {% else %}
+                            <span class="badge-status badge-slate-soft"><i class="bi bi-person-walking"></i> Yaya</span>
+                        {% endif %}
+                        <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                        {% if kayit.kayitli_sakin_araci %}
+                            <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
+                        {% endif %}
                     </div>
                     {% if kayit.cikis_saati %}
                         <span class="badge-status badge-odendi">Çıkış Yaptı</span>
@@ -108,16 +123,10 @@
                         <span class="badge-status badge-islemde">İçeride</span>
                     {% endif %}
                 </div>
-                <div class="mb-2 d-flex flex-wrap gap-2 align-items-center">
-                    {% if kayit.plaka %}
-                        <span class="plate-pill">{{ kayit.plaka }}</span>
-                    {% else %}
-                        <span class="badge-status badge-slate-soft">Yaya Giriş</span>
-                    {% endif %}
-                    {% if kayit.kayitli_sakin_araci %}
-                        <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
-                    {% endif %}
-                </div>
+                <div class="fw-bold mb-1">{{ kayit.daire }}</div>
+                {% if kayit.aciklama %}
+                    <div class="small text-muted mb-1"><i class="bi bi-sticky"></i> {{ kayit.aciklama }}</div>
+                {% endif %}
                 <div class="small text-muted">
                     <div>Giriş: {{ kayit.giris_saati|date:"d.m.Y H:i" }}</div>
                     <div>Çıkış: {{ kayit.cikis_saati|date:"d.m.Y H:i"|default:"Henüz çıkış yapmadı" }}</div>

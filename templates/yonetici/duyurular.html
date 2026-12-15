@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Duyuru Yönetimi - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'yonetici:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Genel Bakışa Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Duyuru Yönetimi{% endblock %}
 {% block page_subtitle %}Site sakinleri için yeni duyurular yayınlayın, mevcut duyuruları düzenleyin veya kaldırın.{% endblock %}
 
@@ -9,9 +14,10 @@
     <!-- Yeni Duyuru Formu -->
     <div class="col-12 col-lg-5">
         <div class="app-card p-3 p-lg-4">
-            <h2 class="h6 fw-bold mb-3">
+            <h2 class="h6 fw-bold mb-1">
                 <i class="bi bi-megaphone-fill me-1 text-slate"></i> Yeni Duyuru Yayınla
             </h2>
+            <p class="text-muted small mb-3">Site sakinlerinin ekranında görünecek yeni bir duyuru oluşturun.</p>
             <form method="post">
                 {% csrf_token %}
                 <div class="mb-3">
@@ -20,17 +26,17 @@
                     {% if form.baslik.errors %}<div class="text-danger small mt-1">{{ form.baslik.errors.0 }}</div>{% endif %}
                 </div>
                 <div class="mb-3">
-                    <label for="{{ form.onem_derecesi.id_for_label }}" class="form-label small fw-semibold">Önem Derecesi</label>
-                    {{ form.onem_derecesi }}
-                </div>
-                <div class="mb-3">
-                    <label for="{{ form.yayin_tarihi.id_for_label }}" class="form-label small fw-semibold">Yayın Tarihi</label>
-                    {{ form.yayin_tarihi }}
-                </div>
-                <div class="mb-3">
                     <label for="{{ form.icerik.id_for_label }}" class="form-label small fw-semibold">İçerik</label>
                     {{ form.icerik }}
                     {% if form.icerik.errors %}<div class="text-danger small mt-1">{{ form.icerik.errors.0 }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <div class="form-check">
+                        {{ form.onemli_mi }}
+                        <label class="form-check-label small fw-semibold" for="{{ form.onemli_mi.id_for_label }}">
+                            Önemli Duyuru
+                        </label>
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-slate w-100">
                     <i class="bi bi-send"></i> Duyuruyu Yayınla
@@ -60,12 +66,8 @@
                             {% else %}
                                 <span class="badge-status badge-slate-soft"><i class="bi bi-pause-circle"></i> Pasif</span>
                             {% endif %}
-                            {% if duyuru.onem_derecesi == 'acil' %}
-                                <span class="badge-status badge-acil">Acil</span>
-                            {% elif duyuru.onem_derecesi == 'onemli' %}
-                                <span class="badge-status badge-onemli">Önemli</span>
-                            {% else %}
-                                <span class="badge-status badge-normal-soft">Normal</span>
+                            {% if duyuru.onem_derecesi == 'onemli' or duyuru.onem_derecesi == 'acil' %}
+                                <span class="badge-status badge-onemli"><i class="bi bi-exclamation-circle-fill"></i> Önemli</span>
                             {% endif %}
                         </div>
                     </div>

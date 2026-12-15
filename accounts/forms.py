@@ -21,7 +21,7 @@ class GirisFormu(AuthenticationForm):
         strip=False,
         widget=forms.PasswordInput(
             attrs={
-                'class': 'form-control form-control-lg',
+                'class': 'form-control form-control-lg pe-5',
                 'placeholder': 'Şifrenizi girin',
                 'autocomplete': 'current-password',
             }

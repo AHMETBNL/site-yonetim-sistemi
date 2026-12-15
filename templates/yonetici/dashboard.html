@@ -5,6 +5,7 @@
 {% block page_subtitle %}Sitenizin finansal durumu, ortak alan arızaları, duyurular ve güvenlik akışı.{% endblock %}
 
 {% block content %}
+{{ analitik|json_script:"yonetici-analitik-data" }}
 <!-- 4 Özet KPI Kartı -->
 <div class="row g-3 mb-4">
     <div class="col-12 col-sm-6 col-xl-3">
@@ -14,7 +15,7 @@
                     <div class="text-muted small fw-medium">Ödenmeyen Aidat / Tahsilat</div>
                     <div class="h3 fw-bold mb-0 mt-1">{{ odenmeyen_aidat_sayisi }} Adet</div>
                 </div>
-                <div class="kpi-icon" style="background-color: #FEF2F2; color: #EF4444;">
+                <div class="kpi-icon" style="background-color: #FEF2F2; color: #991B1B;">
                     <i class="bi bi-wallet2"></i>
                 </div>
             </div>
@@ -32,7 +33,7 @@
                     <div class="text-muted small fw-medium">Açık Ortak Alan Arızası</div>
                     <div class="h3 fw-bold mb-0 mt-1">{{ acik_ariza_sayisi }} Adet</div>
                 </div>
-                <div class="kpi-icon" style="background-color: #FFFBEB; color: #F59E0B;">
+                <div class="kpi-icon" style="background-color: #FEFCE8; color: #A16207;">
                     <i class="bi bi-tools"></i>
                 </div>
             </div>
@@ -51,7 +52,7 @@
                     <div class="text-muted small fw-medium">Aktif Duyuru Sayısı</div>
                     <div class="h3 fw-bold mb-0 mt-1">{{ aktif_duyuru_sayisi }} Adet</div>
                 </div>
-                <div class="kpi-icon" style="background-color: #ECFDF5; color: #10B981;">
+                <div class="kpi-icon" style="background-color: #F0FDF4; color: #166534;">
                     <i class="bi bi-megaphone"></i>
                 </div>
             </div>
@@ -70,7 +71,7 @@
                     <div class="text-muted small fw-medium">Anlık İçerideki Misafir/Araç</div>
                     <div class="h3 fw-bold mb-0 mt-1">{{ icerideki_ziyaretci_sayisi }} Kayıt</div>
                 </div>
-                <div class="kpi-icon" style="background-color: #F1F5F9; color: #1E293B;">
+                <div class="kpi-icon" style="background-color: #FEF3C7; color: #B45309;">
                     <i class="bi bi-shield-check"></i>
                 </div>
             </div>
@@ -104,6 +105,53 @@
         <a href="{% url 'yonetici:duyuru_list' %}" class="btn btn-emerald w-100">
             <i class="bi bi-megaphone"></i> Yeni Duyuru Yayınla
         </a>
+    </div>
+</div>
+
+<!-- Finansal Analitik Grafikler: Tek Satırda 2 Eşit Sütun -->
+<div class="dashboard-charts-grid mb-4">
+    <!-- 1. Pasta Grafik: Aidat Tahsilat Dağılımı (%) -->
+    <div class="app-card p-3 p-lg-4 h-100">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+            <div>
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-pie-chart-fill me-1 text-slate"></i> Aidat Tahsilat Dağılımı (%)</h2>
+                <small class="text-muted">Ödenen ve ödenmeyen / gecikmiş aidat oranları</small>
+            </div>
+        </div>
+        <div class="chart-canvas-wrap my-2">
+            <canvas id="chartAidatPie" aria-label="Aidat Tahsilat Dağılımı"></canvas>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <span class="chart-legend-pill">
+                <span class="chart-legend-dot" style="background-color: #166534;"></span>
+                Ödenen: %{{ analitik.aidat_dagilim.odenen_yuzde }} ({{ analitik.aidat_dagilim.odenen_sayisi }})
+            </span>
+            <span class="chart-legend-pill">
+                <span class="chart-legend-dot" style="background-color: #991B1B;"></span>
+                Ödenmeyen / Gecikmiş: %{{ analitik.aidat_dagilim.odenmeyen_yuzde }} ({{ analitik.aidat_dagilim.odenmeyen_sayisi }})
+            </span>
+        </div>
+    </div>
+
+    <!-- 2. Çubuk Grafik: Blok Bazlı Tahsilat Karşılaştırması -->
+    <div class="app-card p-3 p-lg-4 h-100">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+            <div>
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart-fill me-1 text-slate"></i> Blok Bazlı Tahsilat Karşılaştırması (₺)</h2>
+                <small class="text-muted">Bloklara göre ödenen ve ödenmeyen tutar kıyaslaması</small>
+            </div>
+        </div>
+        <div class="chart-canvas-wrap my-2">
+            <canvas id="chartBlokBar" aria-label="Blok Bazlı Tahsilat Karşılaştırması"></canvas>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+            <span class="chart-legend-pill">
+                <span class="chart-legend-dot" style="background-color: #166534;"></span> Ödenen Tutar (₺)
+            </span>
+            <span class="chart-legend-pill">
+                <span class="chart-legend-dot" style="background-color: #991B1B;"></span> Ödenmeyen Tutar (₺)
+            </span>
+        </div>
     </div>
 </div>
 
@@ -163,12 +211,8 @@
                                     {% if not duyuru.aktif_mi %}
                                         <span class="badge-status badge-slate-soft">Pasif</span>
                                     {% endif %}
-                                    {% if duyuru.onem_derecesi == 'acil' %}
-                                        <span class="badge-status badge-acil">Acil</span>
-                                    {% elif duyuru.onem_derecesi == 'onemli' %}
+                                    {% if duyuru.onem_derecesi == 'onemli' or duyuru.onem_derecesi == 'acil' %}
                                         <span class="badge-status badge-onemli">Önemli</span>
-                                    {% else %}
-                                        <span class="badge-status badge-normal-soft">Normal</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -189,14 +233,20 @@
             {% if aktif_ziyaretciler %}
                 <div class="d-flex flex-column gap-2">
                     {% for kayit in aktif_ziyaretciler %}
-                        <div class="border rounded-3 p-2 px-3 d-flex justify-content-between align-items-center">
+                        <div class="border rounded-3 p-2 px-3 d-flex justify-content-between align-items-center gap-2">
                             <div>
-                                <div class="fw-semibold small">{{ kayit.ad_soyad }}</div>
-                                <small class="text-muted">{{ kayit.daire }} &bull; {{ kayit.get_ziyaret_nedeni_display }}</small>
+                                <div class="fw-semibold small">{{ kayit.daire }}</div>
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                                    {% if kayit.kayitli_sakin_araci %}
+                                        <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
+                                    {% endif %}
+                                </div>
                             </div>
                             <div class="text-end">
-                                {% if kayit.plaka %}
-                                    <span class="plate-pill small">{{ kayit.plaka }}</span>
+                                {% if kayit.giris_tipi == 'arac' %}
+                                    <span class="badge-status badge-slate-soft me-1">Araç</span>
+                                    {% if kayit.plaka %}<span class="plate-pill small">{{ kayit.plaka }}</span>{% endif %}
                                 {% else %}
                                     <span class="badge-status badge-slate-soft">Yaya</span>
                                 {% endif %}
@@ -210,4 +260,131 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const dataEl = document.getElementById('yonetici-analitik-data');
+    if (!dataEl || typeof Chart === 'undefined') return;
+    let analitik;
+    try {
+        analitik = JSON.parse(dataEl.textContent);
+    } catch (_) {
+        return;
+    }
+
+    const charts = [];
+
+    function getChartPalette() {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        return {
+            isDark: isDark,
+            text: isDark ? '#E2E8F0' : '#1F2937',
+            muted: isDark ? '#94A3B8' : '#4B5563',
+            grid: isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(31, 41, 55, 0.08)',
+            border: isDark ? '#1B2028' : '#FFFFFF',
+            green: '#166534',
+            red: '#991B1B',
+        };
+    }
+
+    function renderAllCharts() {
+        while (charts.length) {
+            const old = charts.pop();
+            if (old) old.destroy();
+        }
+        const pal = getChartPalette();
+
+        const aidatCanvas = document.getElementById('chartAidatPie');
+        if (aidatCanvas) {
+            const a = analitik.aidat_dagilim || {};
+            const hasAidat = (a.odenen_sayisi || 0) + (a.odenmeyen_sayisi || 0) > 0;
+            charts.push(new Chart(aidatCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: hasAidat ? ['Ödenen (%)', 'Ödenmeyen / Gecikmiş (%)'] : ['Kayıt Yok'],
+                    datasets: [{
+                        data: hasAidat ? [a.odenen_yuzde || 0, a.odenmeyen_yuzde || 0] : [1],
+                        backgroundColor: hasAidat ? [pal.green, pal.red] : [pal.grid],
+                        borderColor: pal.border,
+                        borderWidth: 2,
+                    }],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    cutout: '56%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: pal.text, boxWidth: 12, font: { size: 12, weight: '600' } },
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    if (!hasAidat) return 'Henüz aidat kaydı yok';
+                                    return ctx.label + ': %' + ctx.parsed;
+                                },
+                            },
+                        },
+                    },
+                },
+            }));
+        }
+
+        const blokCanvas = document.getElementById('chartBlokBar');
+        if (blokCanvas) {
+            const bloklar = analitik.blok_tahsilat || [];
+            charts.push(new Chart(blokCanvas, {
+                type: 'bar',
+                data: {
+                    labels: bloklar.map(function (b) { return b.blok; }),
+                    datasets: [
+                        {
+                            label: 'Ödenen (₺)',
+                            data: bloklar.map(function (b) { return b.odenen_tutar; }),
+                            backgroundColor: pal.green,
+                            borderRadius: 6,
+                        },
+                        {
+                            label: 'Ödenmeyen (₺)',
+                            data: bloklar.map(function (b) { return b.odenmeyen_tutar; }),
+                            backgroundColor: pal.red,
+                            borderRadius: 6,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: pal.text, boxWidth: 12, font: { size: 12, weight: '600' } },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            ticks: { color: pal.text, font: { weight: '600' } },
+                            grid: { display: false },
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: pal.muted },
+                            grid: { color: pal.grid },
+                        },
+                    },
+                },
+            }));
+        }
+    }
+
+    renderAllCharts();
+    document.addEventListener('site-theme-change', renderAllCharts);
+});
+</script>
 {% endblock %}

@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Aidatlarım - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'sakin:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Ana Sayfaya Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Aidatlarım{% endblock %}
 {% block page_subtitle %}Yalnızca kendi dairenize ait geçmiş ve güncel aidat kayıtları.{% endblock %}
 
@@ -37,10 +42,15 @@
             </thead>
             <tbody>
                 {% for aidat in aidatlar %}
-                    <tr>
+                    <tr class="{% if not aidat.odendi_mi %}table-row-unpaid{% endif %}">
                         <td class="fw-semibold">{{ aidat.daire }}</td>
-                        <td>{{ aidat.donem }}</td>
-                        <td class="fw-bold">{{ aidat.tutar|floatformat:2 }} ₺</td>
+                        <td>
+                            <div>{{ aidat.donem }}</div>
+                            {% if aidat.aciklama %}
+                                <small class="text-muted">{{ aidat.aciklama }}</small>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold {% if not aidat.odendi_mi %}text-danger{% else %}text-success{% endif %}">{{ aidat.tutar|floatformat:2 }} ₺</td>
                         <td>
                             {% if aidat.odendi_mi %}
                                 <span class="badge-status badge-odendi"><i class="bi bi-check-circle-fill"></i> Ödedi</span>
@@ -64,11 +74,14 @@
     <!-- Mobil Kartlar -->
     <div class="d-lg-none">
         {% for aidat in aidatlar %}
-            <div class="mobile-record-card">
+            <div class="mobile-record-card {% if not aidat.odendi_mi %}card-unpaid{% endif %}">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <div>
                         <div class="fw-bold">{{ aidat.donem }}</div>
                         <small class="text-muted">{{ aidat.daire }}</small>
+                        {% if aidat.aciklama %}
+                            <div class="small text-muted mt-1"><i class="bi bi-sticky"></i> {{ aidat.aciklama }}</div>
+                        {% endif %}
                     </div>
                     {% if aidat.odendi_mi %}
                         <span class="badge-status badge-odendi">Ödedi</span>
@@ -77,7 +90,7 @@
                     {% endif %}
                 </div>
                 <div class="d-flex justify-content-between align-items-center">
-                    <span class="fs-5 fw-bold text-slate">{{ aidat.tutar|floatformat:2 }} ₺</span>
+                    <span class="fs-5 fw-bold {% if not aidat.odendi_mi %}text-danger{% else %}text-success{% endif %}">{{ aidat.tutar|floatformat:2 }} ₺</span>
                     <small class="text-muted">
                         {% if aidat.odeme_tarihi %}
                             Ödeme: {{ aidat.odeme_tarihi|date:"d.m.Y" }}

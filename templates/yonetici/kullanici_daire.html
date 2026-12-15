@@ -1,31 +1,45 @@
 {% extends 'base.html' %}
 
 {% block title %}Kullanıcı & Daire Yönetimi - Site Yönetim Sistemi{% endblock %}
+{% block page_back %}
+<a href="{% url 'yonetici:dashboard' %}" class="page-back-link">
+    <i class="bi bi-arrow-left"></i> Genel Bakışa Geri Dön
+</a>
+{% endblock %}
 {% block page_title %}Kullanıcı ve Daire Yönetimi{% endblock %}
 {% block page_subtitle %}Yeni daire oluşturun, sakin/personel kaydı açın ve daire atamalarını yönetin.{% endblock %}
 
 {% block content %}
+{{ sakin_plakalari_data|json_script:"sakin-plakalari-data" }}
+
 <div class="row g-3 mb-4">
     <!-- Yeni Daire Ekleme -->
     <div class="col-12 col-lg-5">
         <div class="app-card p-3 p-lg-4 h-100">
-            <h2 class="h6 fw-bold mb-3">
+            <h2 class="h6 fw-bold mb-1">
                 <i class="bi bi-building-add me-1 text-slate"></i> Yeni Daire Ekle
             </h2>
+            <p class="text-muted small mb-3">Siteye yeni bir blok/daire kaydı tanımlayın ve isteğe bağlı sakin atayın.</p>
             <form method="post" action="{% url 'yonetici:daire_ekle' %}">
                 {% csrf_token %}
                 <div class="mb-3">
                     <label for="{{ daire_form.blok.id_for_label }}" class="form-label small fw-semibold">Blok</label>
                     {{ daire_form.blok }}
+                    {% if daire_form.blok.errors %}<div class="invalid-feedback d-block">{{ daire_form.blok.errors.0 }}</div>{% endif %}
                 </div>
                 <div class="mb-3">
                     <label for="{{ daire_form.daire_no.id_for_label }}" class="form-label small fw-semibold">Daire No</label>
                     {{ daire_form.daire_no }}
+                    {% if daire_form.daire_no.errors %}<div class="invalid-feedback d-block">{{ daire_form.daire_no.errors.0 }}</div>{% endif %}
                 </div>
                 <div class="mb-3">
                     <label for="{{ daire_form.sakin.id_for_label }}" class="form-label small fw-semibold">Site Sakini (Opsiyonel)</label>
                     {{ daire_form.sakin }}
+                    {% if daire_form.sakin.errors %}<div class="invalid-feedback d-block">{{ daire_form.sakin.errors.0 }}</div>{% endif %}
                 </div>
+                {% if daire_form.non_field_errors %}
+                    <div class="alert alert-danger py-2 small mb-3">{{ daire_form.non_field_errors.0 }}</div>
+                {% endif %}
                 <button type="submit" class="btn btn-slate w-100">
                     <i class="bi bi-plus-lg"></i> Daireyi Kaydet
                 </button>
@@ -36,35 +50,76 @@
     <!-- Yeni Kullanıcı Oluşturma -->
     <div class="col-12 col-lg-7">
         <div class="app-card p-3 p-lg-4 h-100">
-            <h2 class="h6 fw-bold mb-3">
+            <h2 class="h6 fw-bold mb-1">
                 <i class="bi bi-person-plus-fill me-1 text-slate"></i> Yeni Kullanıcı Oluştur
             </h2>
-            <form method="post" action="{% url 'yonetici:kullanici_ekle' %}">
+            <p class="text-muted small mb-3">Yeni site sakini, apartman görevlisi veya güvenlik personeli hesabı oluşturun.</p>
+            <form method="post" action="{% url 'yonetici:kullanici_ekle' %}" id="kullanici-olustur-form" novalidate>
                 {% csrf_token %}
                 <div class="row g-3">
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.first_name.id_for_label }}" class="form-label small fw-semibold">Ad</label>
                         {{ kullanici_form.first_name }}
+                        {% if kullanici_form.first_name.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.first_name.errors.0 }}</div>{% endif %}
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.last_name.id_for_label }}" class="form-label small fw-semibold">Soyad</label>
                         {{ kullanici_form.last_name }}
+                        {% if kullanici_form.last_name.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.last_name.errors.0 }}</div>{% endif %}
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.username.id_for_label }}" class="form-label small fw-semibold">Kullanıcı Adı</label>
                         {{ kullanici_form.username }}
+                        {% if kullanici_form.username.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.username.errors.0 }}</div>{% endif %}
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.phone.id_for_label }}" class="form-label small fw-semibold">Telefon</label>
                         {{ kullanici_form.phone }}
+                        {% if kullanici_form.phone.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.phone.errors.0 }}</div>{% endif %}
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.role.id_for_label }}" class="form-label small fw-semibold">Kullanıcı Rolü</label>
                         {{ kullanici_form.role }}
+                        {% if kullanici_form.role.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.role.errors.0 }}</div>{% endif %}
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="{{ kullanici_form.password.id_for_label }}" class="form-label small fw-semibold">Şifre</label>
-                        {{ kullanici_form.password }}
+                        <div class="password-input-wrap">
+                            {{ kullanici_form.password }}
+                            <button type="button" class="password-toggle-btn" data-toggle-password="#{{ kullanici_form.password.id_for_label }}" aria-label="Şifreyi göster veya gizle">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        {% if kullanici_form.password.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.password.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="{{ kullanici_form.password_confirm.id_for_label }}" class="form-label small fw-semibold">Şifre Tekrar</label>
+                        <div class="password-input-wrap">
+                            {{ kullanici_form.password_confirm }}
+                            <button type="button" class="password-toggle-btn" data-toggle-password="#{{ kullanici_form.password_confirm.id_for_label }}" aria-label="Şifre tekrarını göster veya gizle">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        {% if kullanici_form.password_confirm.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.password_confirm.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-12 col-md-6 d-flex align-items-end">
+                        <div class="password-rules-card w-100" id="password-rules-box">
+                            <div class="password-rule-item" data-rule="length">
+                                <i class="bi bi-circle"></i><span>En az 8 karakter</span>
+                            </div>
+                            <div class="password-rule-item" data-rule="letter">
+                                <i class="bi bi-circle"></i><span>En az 1 harf</span>
+                            </div>
+                            <div class="password-rule-item" data-rule="number">
+                                <i class="bi bi-circle"></i><span>En az 1 rakam</span>
+                            </div>
+                            <div class="password-rule-item" data-rule="match">
+                                <i class="bi bi-circle"></i><span>Şifreler eşleşiyor</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 d-none" id="password-client-error">
+                        <div class="alert alert-danger py-2 px-3 small mb-0"></div>
                     </div>
                     <div class="col-12" id="kullanici-daire-group">
                         <label class="form-label small fw-semibold">Daire Ataması (Site Sakini İse)</label>
@@ -79,6 +134,7 @@
                             </div>
                             <div class="col-12 col-sm-8">
                                 {{ kullanici_form.daire }}
+                                {% if kullanici_form.daire.errors %}<div class="invalid-feedback d-block">{{ kullanici_form.daire.errors.0 }}</div>{% endif %}
                             </div>
                         </div>
                     </div>
@@ -121,7 +177,7 @@
                     <th>Blok</th>
                     <th>Daire No</th>
                     <th>Mevcut Sakin</th>
-                    <th style="width: 340px;">Sakin Ata / Güncelle</th>
+                    <th style="width: 34%;">Sakin Ata / Güncelle</th>
                 </tr>
             </thead>
             <tbody>
@@ -131,11 +187,23 @@
                         <td>Daire {{ daire.daire_no }}</td>
                         <td>
                             {% if daire.sakin %}
-                                <span class="badge-status badge-odendi">{{ daire.sakin.ad_soyad }}</span>
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="badge-status badge-odendi">{{ daire.sakin.ad_soyad }}</span>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ daire.sakin.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' daire.sakin.pk %}" title="Plakaları Yönet">
+                                        <i class="bi bi-car-front"></i> Plakaları Yönet
+                                    </button>
+                                    {% if daire.sakin.role == 'sakin' and daire.sakin.pk != request.user.pk %}
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#sakinSilModal" data-delete-url="{% url 'yonetici:kullanici_sil' daire.sakin.pk %}" data-sakin-ad="{{ daire.sakin.ad_soyad }} ({{ daire }})" title="Site Sakinini Sil">
+                                            <i class="bi bi-trash"></i> Sil
+                                        </button>
+                                    {% endif %}
+                                </div>
                                 {% if daire.sakin.plakalar.all %}
                                     <div class="d-flex flex-wrap gap-1 mt-1">
                                         {% for p in daire.sakin.plakalar.all %}
-                                            <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                                            <button type="button" class="plate-pill plate-pill-btn small" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ daire.sakin.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' daire.sakin.pk %}" data-focus-plaka-id="{{ p.id }}">
+                                                #{{ p.id }} &bull; {{ p.plaka }}
+                                            </button>
                                         {% endfor %}
                                     </div>
                                 {% endif %}
@@ -180,11 +248,21 @@
                         <span class="badge-status badge-slate-soft">Boş</span>
                     {% endif %}
                 </div>
-                {% if daire.sakin and daire.sakin.plakalar.all %}
-                    <div class="d-flex flex-wrap gap-1 mb-2">
+                {% if daire.sakin %}
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
                         {% for p in daire.sakin.plakalar.all %}
-                            <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                            <button type="button" class="plate-pill plate-pill-btn small" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ daire.sakin.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' daire.sakin.pk %}" data-focus-plaka-id="{{ p.id }}">
+                                #{{ p.id }} &bull; {{ p.plaka }}
+                            </button>
                         {% endfor %}
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ daire.sakin.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' daire.sakin.pk %}">
+                            <i class="bi bi-car-front"></i> Plakaları Yönet
+                        </button>
+                        {% if daire.sakin.role == 'sakin' and daire.sakin.pk != request.user.pk %}
+                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#sakinSilModal" data-delete-url="{% url 'yonetici:kullanici_sil' daire.sakin.pk %}" data-sakin-ad="{{ daire.sakin.ad_soyad }} ({{ daire }})">
+                                <i class="bi bi-trash"></i> Sil
+                            </button>
+                        {% endif %}
                     </div>
                 {% endif %}
                 <form method="post" action="{% url 'yonetici:daire_sakin_ata' daire.pk %}" class="d-flex flex-column gap-2">
@@ -234,6 +312,7 @@
                     <th>Telefon</th>
                     <th>Daire</th>
                     <th>Araç Plakaları</th>
+                    <th class="text-end">İşlem</th>
                 </tr>
             </thead>
             <tbody>
@@ -251,12 +330,26 @@
                             {% endfor %}
                         </td>
                         <td>
-                            {% if k.role == 'sakin' and k.plakalar.all %}
-                                <div class="d-flex flex-wrap gap-1">
+                            {% if k.role == 'sakin' %}
+                                <div class="d-flex flex-wrap align-items-center gap-1">
                                     {% for p in k.plakalar.all %}
-                                        <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                                        <button type="button" class="plate-pill plate-pill-btn small" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ k.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' k.pk %}" data-focus-plaka-id="{{ p.id }}">
+                                            #{{ p.id }} &bull; {{ p.plaka }}
+                                        </button>
                                     {% endfor %}
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ k.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' k.pk %}">
+                                        <i class="bi bi-sliders"></i> Plakaları Yönet
+                                    </button>
                                 </div>
+                            {% else %}
+                                <span class="text-muted small">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if k.role == 'sakin' and k.pk != request.user.pk %}
+                                <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#sakinSilModal" data-delete-url="{% url 'yonetici:kullanici_sil' k.pk %}" data-sakin-ad="{{ k.ad_soyad }} (@{{ k.username }})">
+                                    <i class="bi bi-trash"></i> Sil
+                                </button>
                             {% else %}
                                 <span class="text-muted small">—</span>
                             {% endif %}
@@ -286,16 +379,94 @@
                             {% endfor %}
                         </div>
                     {% endif %}
-                    {% if k.role == 'sakin' and k.plakalar.all %}
-                        <div class="d-flex flex-wrap gap-1 mt-2">
+                    {% if k.role == 'sakin' %}
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
                             {% for p in k.plakalar.all %}
-                                <span class="plate-pill small">#{{ p.id }} &bull; {{ p.plaka }}</span>
+                                <button type="button" class="plate-pill plate-pill-btn small" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ k.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' k.pk %}" data-focus-plaka-id="{{ p.id }}">
+                                    #{{ p.id }} &bull; {{ p.plaka }}
+                                </button>
                             {% endfor %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ k.pk }}" data-fetch-url="{% url 'yonetici:sakin_plakalari_json' k.pk %}">
+                                <i class="bi bi-sliders"></i> Plakaları Yönet
+                            </button>
+                            {% if k.pk != request.user.pk %}
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" data-bs-toggle="modal" data-bs-target="#sakinSilModal" data-delete-url="{% url 'yonetici:kullanici_sil' k.pk %}" data-sakin-ad="{{ k.ad_soyad }} (@{{ k.username }})">
+                                    <i class="bi bi-trash"></i> Sil
+                                </button>
+                            {% endif %}
                         </div>
                     {% endif %}
                 </div>
             </div>
         {% endfor %}
+    </div>
+</div>
+
+<!-- Site Sakini Silme Onay Modalı -->
+<div class="modal fade" id="sakinSilModal" tabindex="-1" aria-labelledby="sakinSilModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom">
+                <h2 class="modal-title h6 fw-bold text-danger mb-0" id="sakinSilModalLabel">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i> Site Sakinini Sil
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2 fw-semibold" id="sakinSilModalAd"></p>
+                <p class="small text-muted mb-0">
+                    Bu site sakinini silmek istediğinize emin misiniz? Bu işlem geri alınamaz. Sakine tanımlı araç plakaları temizlenecek ve bağlı daire boş duruma getirilecektir.
+                </p>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">İptal</button>
+                <form method="post" id="sakinSilForm" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                    <button type="submit" class="btn btn-danger btn-sm px-3">
+                        <i class="bi bi-trash"></i> Evet, Sil
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sakin Plakalarını Yönet Modal -->
+<div class="modal fade" id="plakaYonetModal" tabindex="-1" aria-labelledby="plakaYonetModalLabel" aria-hidden="true" data-csrf="{{ csrf_token }}" data-next-query="{{ request.META.QUERY_STRING }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom">
+                <div>
+                    <h2 class="modal-title h6 fw-bold mb-0" id="plakaYonetModalLabel">Plakaları Yönet</h2>
+                    <small class="text-muted" id="plakaYonetModalSubtitle"></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div id="plakaYonetFeedback" class="d-none mb-2"></div>
+                <div id="plakaYonetList" class="d-flex flex-column gap-2 mb-3"></div>
+                <div class="border-top pt-3">
+                    <div class="small fw-semibold text-slate mb-2">
+                        <i class="bi bi-plus-circle me-1"></i> Yeni Plaka Ekle
+                    </div>
+                    <form method="post" id="plakaYonetEkleForm" class="row g-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="sakin_id" id="plakaYonetSakinId">
+                        <input type="hidden" name="next_query" value="{{ request.META.QUERY_STRING }}">
+                        <div class="col-12 col-sm-5">
+                            <input type="text" name="plaka" class="form-control form-control-sm text-uppercase" placeholder="34 ABC 123" required>
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <input type="text" name="arac_bilgisi" class="form-control form-control-sm" placeholder="Marka/Model">
+                        </div>
+                        <div class="col-12 col-sm-3">
+                            <button type="submit" class="btn btn-emerald btn-sm w-100" style="min-height: 31px;">Ekle</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

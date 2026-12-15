@@ -6,15 +6,17 @@
 
 {% block content %}
 {{ kayitli_plakalar_data|json_script:"kayitli-plakalar-data" }}
+{{ sakin_plakalari_data|json_script:"sakin-plakalari-data" }}
 
 <!-- Üst: Hızlı Yaya / Araçlı Giriş Kayıt Formu -->
 <div class="app-card p-3 p-lg-4 mb-4">
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="d-flex align-items-center justify-content-between mb-1">
         <h2 class="h6 fw-bold mb-0">
             <i class="bi bi-person-badge-fill me-1 text-slate"></i> Hızlı Yaya / Araçlı Giriş Kaydı
         </h2>
         <span class="badge-status badge-islemde">Şu An İçeride: {{ aktif_sayisi }}</span>
     </div>
+    <p class="text-muted small mb-3">Siteye giriş yapan yaya, misafir veya araçların bilgilerini ve isteğe bağlı notunu hızlıca kaydedin.</p>
 
     <form method="post" action="{% url 'personel:ziyaretci_ekle' %}">
         {% csrf_token %}
@@ -42,6 +44,10 @@
                 <label for="{{ form.ziyaret_nedeni.id_for_label }}" class="form-label small fw-semibold">Ziyaret Nedeni</label>
                 {{ form.ziyaret_nedeni }}
             </div>
+            <div class="col-12">
+                <label for="{{ form.aciklama.id_for_label }}" class="form-label small fw-semibold">Açıklama / Not (Opsiyonel)</label>
+                {{ form.aciklama }}
+            </div>
             <div class="col-12 d-none" id="plaka-sakin-bilgi">
                 <div class="alert alert-success py-2 px-3 mb-0 small d-flex align-items-center gap-2">
                     <i class="bi bi-car-front-fill"></i>
@@ -67,7 +73,7 @@
                 name="q"
                 value="{{ arama }}"
                 class="form-control"
-                placeholder="Plaka, daire veya ad soyad ara..."
+                placeholder="Plaka veya daire ara..."
             >
             <button type="submit" class="btn btn-slate px-3">Ara</button>
             {% if arama %}
@@ -83,10 +89,9 @@
         <table class="table table-clean align-middle mb-0">
             <thead>
                 <tr>
-                    <th>Ad Soyad</th>
-                    <th>Tip / Plaka</th>
+                    <th>Giriş Türü / Plaka</th>
+                    <th>Kategori</th>
                     <th>Daire</th>
-                    <th>Ziyaret Nedeni</th>
                     <th>Giriş Saati</th>
                     <th class="text-end">İşlem</th>
                 </tr>
@@ -94,25 +99,28 @@
             <tbody>
                 {% for kayit in aktif_ziyaretciler %}
                     <tr>
-                        <td class="fw-semibold">
-                            {{ kayit.ad_soyad }}
-                            {% if kayit.kayitli_sakin_araci %}
-                                <div class="mt-1">
-                                    <span class="badge-status badge-odendi">
-                                        <i class="bi bi-car-front-fill"></i> Kayıtlı Sakin Aracı
-                                    </span>
-                                </div>
-                            {% endif %}
+                        <td>
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                {% if kayit.giris_tipi == 'arac' %}
+                                    <span class="badge-status badge-slate-soft"><i class="bi bi-car-front"></i> Araç</span>
+                                    {% if kayit.plaka %}<span class="plate-pill">{{ kayit.plaka }}</span>{% endif %}
+                                    {% if kayit.kayitli_sakin_araci %}
+                                        <span class="badge-status badge-odendi">
+                                            <i class="bi bi-patch-check-fill"></i> Kayıtlı Sakin Aracı
+                                        </span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="badge-status badge-slate-soft"><i class="bi bi-person-walking"></i> Yaya</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
-                            {% if kayit.giris_tipi == 'arac' %}
-                                <span class="plate-pill">{{ kayit.plaka }}</span>
-                            {% else %}
-                                <span class="badge-status badge-slate-soft">Yaya</span>
+                            <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                            {% if kayit.aciklama %}
+                                <div class="small text-muted mt-1">{{ kayit.aciklama }}</div>
                             {% endif %}
                         </td>
-                        <td>{{ kayit.daire }}</td>
-                        <td>{{ kayit.get_ziyaret_nedeni_display }}</td>
+                        <td class="fw-semibold">{{ kayit.daire }}</td>
                         <td class="small">{{ kayit.giris_saati|date:"d.m.Y H:i" }}</td>
                         <td class="text-end">
                             <form method="post" action="{% url 'personel:ziyaretci_cikis' kayit.pk %}" class="d-inline">
@@ -125,7 +133,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-4">Şu anda içeride aktif ziyaretçi veya araç bulunmuyor.</td>
+                        <td colspan="5" class="text-center text-muted py-4">Şu anda içeride aktif ziyaretçi veya araç bulunmuyor.</td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -136,23 +144,23 @@
     <div class="d-lg-none">
         {% for kayit in aktif_ziyaretciler %}
             <div class="mobile-record-card">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <div>
-                        <div class="fw-bold">{{ kayit.ad_soyad }}</div>
-                        <small class="text-muted">{{ kayit.daire }} &bull; {{ kayit.get_ziyaret_nedeni_display }}</small>
-                    </div>
-                    {% if kayit.plaka %}
-                        <span class="plate-pill">{{ kayit.plaka }}</span>
+                <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                    {% if kayit.giris_tipi == 'arac' %}
+                        <span class="badge-status badge-slate-soft"><i class="bi bi-car-front"></i> Araç</span>
+                        {% if kayit.plaka %}<span class="plate-pill">{{ kayit.plaka }}</span>{% endif %}
                     {% else %}
-                        <span class="badge-status badge-slate-soft">Yaya</span>
+                        <span class="badge-status badge-slate-soft"><i class="bi bi-person-walking"></i> Yaya</span>
+                    {% endif %}
+                    <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                    {% if kayit.kayitli_sakin_araci %}
+                        <span class="badge-status badge-odendi">
+                            <i class="bi bi-patch-check-fill"></i> Kayıtlı Sakin Aracı
+                        </span>
                     {% endif %}
                 </div>
-                {% if kayit.kayitli_sakin_araci %}
-                    <div class="mb-2">
-                        <span class="badge-status badge-odendi">
-                            <i class="bi bi-car-front-fill"></i> Kayıtlı Sakin Aracı
-                        </span>
-                    </div>
+                <div class="fw-bold mb-1">{{ kayit.daire }}</div>
+                {% if kayit.aciklama %}
+                    <div class="small text-muted mb-1"><i class="bi bi-sticky"></i> {{ kayit.aciklama }}</div>
                 {% endif %}
                 <div class="small text-muted mb-3">
                     <i class="bi bi-clock"></i> Giriş: {{ kayit.giris_saati|date:"d.m.Y H:i" }}
@@ -243,7 +251,11 @@
                 {% for sp in sakin_plakalar %}
                     <tr>
                         <td class="fw-bold text-slate">#{{ sp.id }}</td>
-                        <td><span class="plate-pill">{{ sp.plaka }}</span></td>
+                        <td>
+                            <button type="button" class="plate-pill plate-pill-btn" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ sp.sakin_id }}" data-fetch-url="{% url 'personel:sakin_plakalari_json' sp.sakin_id %}" data-focus-plaka-id="{{ sp.id }}">
+                                {{ sp.plaka }}
+                            </button>
+                        </td>
                         <td class="fw-semibold">{{ sp.sakin.ad_soyad }}</td>
                         <td>
                             {% for d in sp.sakin.daireler.all %}
@@ -254,12 +266,17 @@
                         </td>
                         <td class="small text-muted">{{ sp.arac_bilgisi|default:"—" }}</td>
                         <td class="text-end">
-                            <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" class="d-inline" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-outline-danger btn-sm">
-                                    <i class="bi bi-trash"></i> Sil
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ sp.sakin_id }}" data-fetch-url="{% url 'personel:sakin_plakalari_json' sp.sakin_id %}" data-focus-plaka-id="{{ sp.id }}">
+                                    <i class="bi bi-pencil"></i> Plakaları Yönet
                                 </button>
-                            </form>
+                                <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" class="d-inline" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash"></i> Sil
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 {% empty %}
@@ -276,7 +293,9 @@
         {% for sp in sakin_plakalar %}
             <div class="mobile-record-card">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="plate-pill">{{ sp.plaka }}</span>
+                    <button type="button" class="plate-pill plate-pill-btn" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ sp.sakin_id }}" data-fetch-url="{% url 'personel:sakin_plakalari_json' sp.sakin_id %}" data-focus-plaka-id="{{ sp.id }}">
+                        {{ sp.plaka }}
+                    </button>
                     <span class="badge-status badge-slate-soft">ID #{{ sp.id }}</span>
                 </div>
                 <div class="fw-bold">{{ sp.sakin.ad_soyad }}</div>
@@ -288,12 +307,17 @@
                     {% endfor %}
                     {% if sp.arac_bilgisi %} &bull; {{ sp.arac_bilgisi }}{% endif %}
                 </div>
-                <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-outline-danger btn-touch w-100">
-                        <i class="bi bi-trash"></i> Plaka Kaydını Sil
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-dark btn-touch flex-fill" data-bs-toggle="modal" data-bs-target="#plakaYonetModal" data-sakin-id="{{ sp.sakin_id }}" data-fetch-url="{% url 'personel:sakin_plakalari_json' sp.sakin_id %}" data-focus-plaka-id="{{ sp.id }}">
+                        <i class="bi bi-pencil"></i> Plakaları Yönet
                     </button>
-                </form>
+                    <form method="post" action="{% url 'personel:sakin_plaka_sil' sp.pk %}" class="flex-fill" onsubmit="return confirm('{{ sp.plaka }} plaka kaydını silmek istediğinize emin misiniz?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-touch w-100">
+                            <i class="bi bi-trash"></i> Sil
+                        </button>
+                    </form>
+                </div>
             </div>
         {% empty %}
             <p class="text-muted small mb-0">Kayıtlı site sakini plakası bulunamadı.</p>
@@ -307,14 +331,19 @@
     <h2 class="h6 fw-bold mb-3">Son Çıkış Yapanlar</h2>
     <div class="d-flex flex-column gap-2">
         {% for kayit in son_cikislar %}
-            <div class="border rounded-3 p-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-1">
-                <div>
-                    <span class="fw-semibold small">{{ kayit.ad_soyad }}</span>
-                    {% if kayit.plaka %}<span class="plate-pill ms-1 small">{{ kayit.plaka }}</span>{% endif %}
-                    {% if kayit.kayitli_sakin_araci %}
-                        <span class="badge-status badge-odendi ms-1">Kayıtlı Sakin Aracı</span>
+            <div class="border rounded-3 p-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    {% if kayit.giris_tipi == 'arac' %}
+                        <span class="badge-status badge-slate-soft"><i class="bi bi-car-front"></i> Araç</span>
+                        {% if kayit.plaka %}<span class="plate-pill small">{{ kayit.plaka }}</span>{% endif %}
+                    {% else %}
+                        <span class="badge-status badge-slate-soft"><i class="bi bi-person-walking"></i> Yaya</span>
                     {% endif %}
-                    <span class="small text-muted ms-1">&bull; {{ kayit.daire }}</span>
+                    <span class="badge-status badge-islemde">{{ kayit.get_ziyaret_nedeni_display }}</span>
+                    {% if kayit.kayitli_sakin_araci %}
+                        <span class="badge-status badge-odendi">Kayıtlı Sakin Aracı</span>
+                    {% endif %}
+                    <span class="small fw-semibold ms-1">{{ kayit.daire }}</span>
                 </div>
                 <small class="text-muted">
                     {{ kayit.giris_saati|date:"H:i" }} - {{ kayit.cikis_saati|date:"d.m.Y H:i" }}
@@ -324,4 +353,41 @@
     </div>
 </div>
 {% endif %}
+
+<!-- Sakin Plakalarını Yönet Modal -->
+<div class="modal fade" id="plakaYonetModal" tabindex="-1" aria-labelledby="plakaYonetModalLabel" aria-hidden="true" data-csrf="{{ csrf_token }}" data-next-query="">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom">
+                <div>
+                    <h2 class="modal-title h6 fw-bold mb-0" id="plakaYonetModalLabel">Plakaları Yönet</h2>
+                    <small class="text-muted" id="plakaYonetModalSubtitle"></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div id="plakaYonetFeedback" class="d-none mb-2"></div>
+                <div id="plakaYonetList" class="d-flex flex-column gap-2 mb-3"></div>
+                <div class="border-top pt-3">
+                    <div class="small fw-semibold text-slate mb-2">
+                        <i class="bi bi-plus-circle me-1"></i> Yeni Plaka Ekle
+                    </div>
+                    <form method="post" id="plakaYonetEkleForm" class="row g-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="sakin_id" id="plakaYonetSakinId">
+                        <div class="col-12 col-sm-5">
+                            <input type="text" name="plaka" class="form-control form-control-sm text-uppercase" placeholder="34 ABC 123" required>
+                        </div>
+                        <div class="col-12 col-sm-4">
+                            <input type="text" name="arac_bilgisi" class="form-control form-control-sm" placeholder="Marka/Model">
+                        </div>
+                        <div class="col-12 col-sm-3">
+                            <button type="submit" class="btn btn-emerald btn-sm w-100" style="min-height: 31px;">Ekle</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

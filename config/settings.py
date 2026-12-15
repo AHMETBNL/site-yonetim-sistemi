@@ -144,3 +144,6 @@ SIMPLE_JWT = {
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
+
+# Sunum / demo kolaylığı: False yapıldığında giriş ekranındaki Tek Tıkla Demo Girişi gizlenir.
+DEMO_QUICK_LOGIN = True

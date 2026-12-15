@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.shortcuts import redirect, render
@@ -28,7 +29,14 @@ def login_view(request):
     else:
         form = GirisFormu(request)
 
-    return render(request, 'accounts/login.html', {'form': form})
+    return render(
+        request,
+        'accounts/login.html',
+        {
+            'form': form,
+            'demo_quick_login': getattr(settings, 'DEMO_QUICK_LOGIN', False),
+        },
+    )
 
 
 @require_POST
